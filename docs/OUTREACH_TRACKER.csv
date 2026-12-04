@@ -1,0 +1,3 @@
+prospect_id,organization,contact_name,role,relationship,source,workflow_hypothesis,stage,qualification_score,last_contact,next_action,next_action_date,budget_path,evidence_notes
+DP-01,,,,,,"AI governance / risk / compliance workflow",IDENTIFIED,,,,,,,
+DP-02,,,,,,"Operations / quality / internal audit workflow",IDENTIFIED,,,,,,,
