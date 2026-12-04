@@ -9,12 +9,13 @@ DAR-Z Technologies is building an evidence-first institutional assurance system.
 ## Live surfaces
 
 - **Public product & synthetic demo:** https://dmorris0509-afk.github.io/darz-technologies/
-- **Local Mac workstation:** http://127.0.0.1:8767 (available only while the local server is running)
+- **Local Mac workstation:** http://127.0.0.1:8767 (runs locally; starts at login when LaunchAgent is installed)
+- **GitHub repository:** https://github.com/dmorris0509-afk/darz-technologies
 - **Existing deterministic proof gate:** https://github.com/dmorris0509-afk/DUCS
 
-The public website contains synthetic browser-only demo data. It does not expose the Mac's local registry or machine profile.
+The public site contains synthetic browser-only demo data. It does not expose the Mac's local registry or machine profile.
 
-## Run it on the Mac
+## Run on the Mac
 
 ~~~bash
 cd ~/Projects/darz-technologies
@@ -24,9 +25,21 @@ python3 -m darztech verify
 python3 -m darztech serve --host 127.0.0.1 --port 8767
 ~~~
 
-Then open http://127.0.0.1:8767.
+Open http://127.0.0.1:8767.
 
-The local registry is stored under ~/Library/Application Support/DARZ-Technologies/. The host profile excludes username, hostname, serial number, IP address, home-directory path, and secret values. It is classified PRIVATE_LOCAL and is not part of this repository.
+To make the local workstation start at login and restart on unexpected exit:
+
+~~~bash
+bash scripts/install-launch-agent.sh
+~~~
+
+To remove auto-start without deleting evidence:
+
+~~~bash
+bash scripts/uninstall-launch-agent.sh
+~~~
+
+Local registry: ~/Library/Application Support/DARZ-Technologies/. The host profile excludes username, hostname, serial number, IP address, home-directory path, and secret values. It is classified PRIVATE_LOCAL and is not part of this repository.
 
 ## MVP capabilities
 
@@ -41,6 +54,7 @@ The local registry is stored under ~/Library/Application Support/DARZ-Technologi
 
 ~~~bash
 python3 -m unittest discover -s tests -v
+python3 scripts/check_site.py
 ~~~
 
 No third-party Python runtime dependencies are required.
