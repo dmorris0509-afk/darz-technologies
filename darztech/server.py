@@ -1,0 +1,63 @@
+from __future__ import annotations
+import json, mimetypes
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+from .store import Registry
+
+SITE_DIR=Path(__file__).resolve().parent.parent/"site"
+
+def make_handler(registry: Registry):
+    class Handler(BaseHTTPRequestHandler):
+        server_version="DARZ-Local/0.1"
+        def send_bytes(self,status,data,content_type):
+            self.send_response(status)
+            self.send_header("Content-Type",content_type)
+            self.send_header("Content-Length",str(len(data)))
+            self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Referrer-Policy","no-referrer")
+            self.send_header("Cache-Control","no-store")
+            self.end_headers(); self.wfile.write(data)
+        def send_json(self,status,value):
+            self.send_bytes(status,json.dumps(value,ensure_ascii=False).encode("utf-8"),"application/json; charset=utf-8")
+        def do_GET(self):
+            path=urlparse(self.path).path
+            if path=="/api/health": return self.send_json(200,{"status":"ok","mode":"local-only"})
+            if path=="/api/summary": return self.send_json(200,registry.summary())
+            if path=="/api/events": return self.send_json(200,{"events":registry.events()})
+            if path=="/api/verify":
+                result=registry.verify()
+                return self.send_json(200 if result["overall"]=="PASS" else 409,result)
+            return self.serve_static(path)
+        def do_POST(self):
+            path=urlparse(self.path).path
+            if path=="/api/demo-event":
+                try:
+                    result=registry.add_demo_record()
+                    return self.send_json(201,{"created":True,"event":result["event"]})
+                except Exception as exc:
+                    return self.send_json(400,{"created":False,"error":str(exc)})
+            return self.send_json(404,{"error":"not found"})
+        def serve_static(self,url_path):
+            relative=unquote(url_path.lstrip("/")) or "index.html"
+            candidate=(SITE_DIR/relative).resolve()
+            if SITE_DIR.resolve() not in candidate.parents and candidate!=SITE_DIR.resolve():
+                return self.send_json(403,{"error":"forbidden"})
+            if not candidate.is_file(): return self.send_json(404,{"error":"not found"})
+            kind=mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+            return self.send_bytes(200,candidate.read_bytes(),kind)
+        def log_message(self,fmt,*args):
+            print("DARZ",self.address_string(),fmt % args)
+    return Handler
+
+def serve(host="127.0.0.1",port=8767):
+    if host not in ("127.0.0.1","localhost","::1"):
+        raise ValueError("Local workstation server must bind to loopback.")
+    registry=Registry(); registry.initialize()
+    server=ThreadingHTTPServer((host,port),make_handler(registry))
+    print(f"DAR-Z Technologies workstation: http://{host}:{port}")
+    print(f"Registry: {registry.db_path}")
+    print("Local-only mode; do not expose this unauthenticated service to a network.")
+    try: server.serve_forever()
+    except KeyboardInterrupt: print("\nStopping DAR-Z local workstation.")
+    finally: server.server_close()

@@ -1,0 +1,58 @@
+# DAR-Z Technologies — Evidence & Assurance Workbench
+
+**Founder / original work:** Darz' Morris
+**Intellectual signature:** RECONSTRUCT BEFORE CONCLUDING.
+**Version:** 0.1.0 — founder workstation MVP
+
+DAR-Z Technologies is building an evidence-first institutional assurance system. This repository is the first operational workbench: a local Mac deployment that records evidence by SHA-256, appends hash-linked events, evaluates explicit authorization boundaries, and exposes a browser dashboard.
+
+## Live surfaces
+
+- **Public product & synthetic demo:** https://dmorris0509-afk.github.io/darz-technologies/
+- **Local Mac workstation:** http://127.0.0.1:8767 (available only while the local server is running)
+- **Existing deterministic proof gate:** https://github.com/dmorris0509-afk/DUCS
+
+The public website contains synthetic browser-only demo data. It does not expose the Mac's local registry or machine profile.
+
+## Run it on the Mac
+
+~~~bash
+cd ~/Projects/darz-technologies
+python3 -m darztech init
+python3 -m darztech capture-host
+python3 -m darztech verify
+python3 -m darztech serve --host 127.0.0.1 --port 8767
+~~~
+
+Then open http://127.0.0.1:8767.
+
+The local registry is stored under ~/Library/Application Support/DARZ-Technologies/. The host profile excludes username, hostname, serial number, IP address, home-directory path, and secret values. It is classified PRIVATE_LOCAL and is not part of this repository.
+
+## MVP capabilities
+
+1. Content-addressed evidence storage and SHA-256 integrity checks.
+2. Append-only event sequence with hash linkage.
+3. Explicit HOLD when authorization is absent.
+4. Re-verification of event and evidence integrity.
+5. Privacy-filtered local Mac profile capture.
+6. Browser dashboard with local and public synthetic demo modes.
+
+## Tests
+
+~~~bash
+python3 -m unittest discover -s tests -v
+~~~
+
+No third-party Python runtime dependencies are required.
+
+## Commercial direction
+
+The initial offer is a founder-led paid Evidence & Decision Assurance Pilot. It maps one consequential workflow, reconstructs evidence and authority boundaries, tests fail-closed controls, and delivers an executive gap report and prioritized remediation plan. See docs/PAID_PILOT_OFFER.md.
+
+## Limitations
+
+This is an MVP and proof surface, not a certified compliance product, legal opinion, independent institutional attestation, or production multi-tenant SaaS. The local HTTP service binds only to loopback and has no authentication. Do not expose it to a network or store regulated/sensitive case records until access control, encryption, backup, retention, and security review are implemented.
+
+## Licensing
+
+Source is publicly viewable for inspection. No open-source license is granted at this stage. See LICENSE-STATUS.md.
