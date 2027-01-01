@@ -36,6 +36,16 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(json.load(response)["failures"],[])
                 with urlopen(base+"/api/agent/recovery") as response:
                     self.assertIsNone(json.load(response)["latest_plan"])
+                with urlopen(base+"/api/agent/assurance") as response:
+                    self.assertIsNone(json.load(response)["latest_cycle"])
+                registry.append_event("AGENT_ASSURANCE_CYCLE", {
+                    "version": "0.6", "status": "PASS", "digest": "c" * 64,
+                    "checks": {"regression": {"status": "PASS", "cases_passed": 7}},
+                    "safety": {"protected_actions_executed": 0, "repairs_performed": 0},
+                })
+                with urlopen(base+"/api/agent/assurance") as response:
+                    cycle = json.load(response)["latest_cycle"]
+                    self.assertEqual(cycle["payload"]["checks"]["regression"]["cases_passed"], 7)
                 registry.append_event("AGENT_RECOVERY_PLAN", {
                     "version": "0.4", "status": "PLAN_READY", "mode": "PLAN_ONLY",
                     "digest": "b" * 64, "failure_records": 1, "action_count": 1,

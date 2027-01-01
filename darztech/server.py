@@ -29,6 +29,10 @@ def make_handler(registry: Registry):
             if path=="/api/agent/operations": return self.send_json(200,{"operations":registry.agent_operations(50)})
             if path=="/api/agent/evaluations": return self.send_json(200,{"evaluations":registry.agent_evaluations(50)})
             if path=="/api/agent/failures": return self.send_json(200,{"failures":registry.agent_failures(50)})
+            if path=="/api/agent/assurance":
+                events = [item for item in registry.supervisor_events(limit=5000)
+                          if item.get("event_type") == "AGENT_ASSURANCE_CYCLE"]
+                return self.send_json(200, {"latest_cycle": events[-1] if events else None})
             if path=="/api/agent/recovery":
                 events = [item for item in registry.supervisor_events(limit=5000)
                           if item.get("event_type") == "AGENT_RECOVERY_PLAN"]
