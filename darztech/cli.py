@@ -62,6 +62,7 @@ def main():
     workload_agent.add_argument("--models", nargs="+", default=["qwen3:8b", "llama3.2:3b", "gemma3:12b"])
     workload_agent.add_argument("--runs", type=int, default=2)
     workload_agent.add_argument("--timeout", type=float, default=120.0)
+    agent_sub.add_parser("resource-guard", help="Assess local runtime resource safety without intervening")
     schedule_agent = agent_sub.add_parser("schedule", help="Run periodic local assurance checks in the foreground")
     schedule_agent.add_argument("--interval-seconds", type=int, default=3600)
     schedule_agent.add_argument("--cycles", type=int, default=None,
@@ -118,6 +119,11 @@ def main():
         elif args.agent_command == "workload":
             from .agent.workload import workload_and_record
             report = workload_and_record(registry, args.models, args.runs, args.timeout)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 2 if report["status"] == "HOLD" else 0
+        elif args.agent_command == "resource-guard":
+            from .agent.resource_guard import resource_guard_and_record
+            report = resource_guard_and_record(registry)
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 2 if report["status"] == "HOLD" else 0
         elif args.agent_command == "capacity":

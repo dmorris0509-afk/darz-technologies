@@ -44,6 +44,13 @@ class ServerTests(unittest.TestCase):
                     self.assertIsNone(json.load(response)["latest_assessment"])
                 with urlopen(base+"/api/agent/capacity") as response:
                     self.assertIsNone(json.load(response)["latest_snapshot"])
+                with urlopen(base+"/api/agent/resource-guard") as response:
+                    self.assertIsNone(json.load(response)["latest_guard"])
+                registry.append_event("AGENT_RESOURCE_GUARD", {
+                    "version": "1.1", "status": "PASS", "assessment": "RESOURCE_GUARD_CLEAR",
+                    "digest": "a" * 64, "signals": [], "policy": {}, "safety": {}})
+                with urlopen(base+"/api/agent/resource-guard") as response:
+                    self.assertEqual(json.load(response)["latest_guard"]["payload"]["version"], "1.1")
                 with urlopen(base+"/api/agent/workload") as response:
                     self.assertIsNone(json.load(response)["latest_workload"])
                 registry.append_event("AGENT_WORKLOAD_PERFORMANCE", {

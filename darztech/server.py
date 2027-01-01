@@ -46,6 +46,10 @@ def make_handler(registry: Registry):
                 events = [item for item in registry.supervisor_events(limit=5000)
                           if item.get("event_type") == "AGENT_WORKLOAD_PERFORMANCE"]
                 return self.send_json(200, {"latest_workload": events[-1] if events else None})
+            if path=="/api/agent/resource-guard":
+                events = [item for item in registry.supervisor_events(limit=5000)
+                          if item.get("event_type") == "AGENT_RESOURCE_GUARD"]
+                return self.send_json(200, {"latest_guard": events[-1] if events else None})
             if path=="/api/agent/capacity":
                 events = [item for item in registry.supervisor_events(limit=5000)
                           if item.get("event_type") == "AGENT_CAPACITY_SNAPSHOT"]

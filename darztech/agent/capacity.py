@@ -77,7 +77,7 @@ def collect_host_snapshot(ollama_timeout: float = 2.0) -> dict[str, Any]:
             pass
 
     disk = shutil.disk_usage(os.path.abspath(os.sep))
-    ollama = {"available": False, "models": [], "endpoint": "http://127.0.0.1:11434/api/tags"}
+    ollama = {"available": False, "models": [], "running_models": None, "endpoint": "http://127.0.0.1:11434/api/tags"}
     try:
         request = urllib.request.Request(ollama["endpoint"], headers={"Accept": "application/json"})
         with urllib.request.urlopen(request, timeout=float(ollama_timeout)) as response:
@@ -86,6 +86,17 @@ def collect_host_snapshot(ollama_timeout: float = 2.0) -> dict[str, Any]:
             names = sorted({item.get("name") for item in payload["models"]
                             if isinstance(item, dict) and isinstance(item.get("name"), str)})
             ollama.update(available=True, models=names)
+            try:
+                ps_request = urllib.request.Request("http://127.0.0.1:11434/api/ps", headers={"Accept": "application/json"})
+                with urllib.request.urlopen(ps_request, timeout=float(ollama_timeout)) as ps_response:
+                    ps_payload = json.loads(ps_response.read(1_000_000).decode("utf-8"))
+                if isinstance(ps_payload, dict) and isinstance(ps_payload.get("models"), list):
+                    ollama["running_models"] = [
+                        {key: item.get(key) for key in ("name", "size", "size_vram", "expires_at", "context_length")}
+                        for item in ps_payload["models"] if isinstance(item, dict)
+                    ]
+            except Exception:
+                ollama["running_models"] = None
     except Exception:
         pass
 
@@ -100,7 +111,7 @@ def collect_host_snapshot(ollama_timeout: float = 2.0) -> dict[str, Any]:
             "CPU load averages are not CPU utilization percentages.",
             "Memory availability is an OS estimate; macOS vm_stat estimate includes free, inactive, speculative, and purgeable pages.",
             "GPU and VRAM utilization are not measured.",
-            "Only local Ollama model names and endpoint availability are collected; no prompts or model outputs are accessed."
+            "Only local Ollama model names, running-model metadata, and endpoint availability are collected; no prompts or model outputs are accessed."
         ]
     }
 
