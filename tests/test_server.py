@@ -42,6 +42,20 @@ class ServerTests(unittest.TestCase):
                     self.assertIsNone(json.load(response)["latest_report"])
                 with urlopen(base+"/api/agent/reliability") as response:
                     self.assertIsNone(json.load(response)["latest_assessment"])
+                with urlopen(base+"/api/agent/capacity") as response:
+                    self.assertIsNone(json.load(response)["latest_snapshot"])
+                with urlopen(base+"/api/agent/workload") as response:
+                    self.assertIsNone(json.load(response)["latest_workload"])
+                registry.append_event("AGENT_WORKLOAD_PERFORMANCE", {
+                    "version": "1.0", "status": "PASS", "models_tested": 1,
+                    "runs_per_model": 2, "digest": "f" * 64, "model_summaries": []})
+                with urlopen(base+"/api/agent/workload") as response:
+                    self.assertEqual(json.load(response)["latest_workload"]["payload"]["version"], "1.0")
+                registry.append_event("AGENT_CAPACITY_SNAPSHOT", {
+                    "version": "0.9", "status": "PASS", "assessment": "RESOURCE_SNAPSHOT_CAPTURED",
+                    "digest": "e" * 64})
+                with urlopen(base+"/api/agent/capacity") as response:
+                    self.assertEqual(json.load(response)["latest_snapshot"]["payload"]["version"], "0.9")
                 registry.append_event("AGENT_RELIABILITY_ASSESSMENT", {
                     "version": "0.8", "status": "INFO", "assessment": "INSUFFICIENT_DATA",
                     "digest": "e" * 64, "minimum_data_met": False, "indicator_count": 0,
