@@ -67,6 +67,15 @@ def main():
     claim_review.add_argument("--decision", choices=["VERIFY_SOURCE_STATEMENT", "REJECT"], required=True)
     claim_review.add_argument("--reviewer", required=True)
     claim_review.add_argument("--note", required=True)
+    origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
+    origins_sub = origins_agent.add_subparsers(dest="origins_command", required=True)
+    origins_sub.add_parser("assess", help="Assess source-origin declarations and exact duplicate content")
+    origins_declare = origins_sub.add_parser("declare", help="Attach explicit origin metadata to a registered evidence digest")
+    origins_declare.add_argument("digest")
+    origins_declare.add_argument("--origin-type", required=True)
+    origins_declare.add_argument("--origin-label", required=True)
+    origins_declare.add_argument("--source-family", required=True)
+    origins_declare.add_argument("--declared-by", required=True)
     knowledge_agent = agent_sub.add_parser("knowledge", help="Propose, review, and inspect evidence-gated local knowledge")
     knowledge_sub = knowledge_agent.add_subparsers(dest="knowledge_command", required=True)
     propose_knowledge = knowledge_sub.add_parser("propose", help="Propose knowledge with local event provenance")
@@ -246,6 +255,16 @@ def main():
             report = ResearchDiscoveryEngine(registry).discover(args.question, args.limit)
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "LOCAL_RECORDS_FOUND" else 2
+        elif args.agent_command == "origins":
+            from .agent.source_origin import SourceOriginEngine
+            engine = SourceOriginEngine(registry)
+            if args.origins_command == "assess":
+                result = engine.assess()
+            else:
+                result = engine.record(args.digest, args.origin_type, args.origin_label,
+                                       args.source_family, args.declared_by)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
         elif args.agent_command == "knowledge":
             from .agent.knowledge import KnowledgeEngine
             engine = KnowledgeEngine(registry)
