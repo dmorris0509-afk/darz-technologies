@@ -71,6 +71,8 @@ def main():
     decision_agent.add_argument("question")
     decision_agent.add_argument("--required-topic", action="append", default=[])
     decision_agent.add_argument("--limit", type=int, default=100)
+    trace_agent = agent_sub.add_parser("decision-trace", help="Trace a human decision to charter, policy, evidence, authority and assurance records")
+    trace_agent.add_argument("receipt_id")
     governance_agent = agent_sub.add_parser("governance", help="Register institutional policies and record human decision receipts")
     governance_sub = governance_agent.add_subparsers(dest="governance_command", required=True)
     gp = governance_sub.add_parser("register", help="Register an immutable operator-authored policy version")
@@ -318,6 +320,11 @@ def main():
             report = ResearchDiscoveryEngine(registry).discover(args.question, args.limit)
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "LOCAL_RECORDS_FOUND" else 2
+        elif args.agent_command == "decision-trace":
+            from .agent.decision_traceability import DecisionTraceabilityEngine
+            result = DecisionTraceabilityEngine(registry).assess(args.receipt_id)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0 if result["status"] == "TRACEABLE_FOR_HUMAN_REVIEW" else 2
         elif args.agent_command == "decision":
             from .agent.decision_assurance import DecisionAssuranceEngine
             report = DecisionAssuranceEngine(registry).assess(args.question, args.required_topic, args.limit)
