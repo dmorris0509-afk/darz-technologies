@@ -40,6 +40,14 @@ class ServerTests(unittest.TestCase):
                     self.assertIsNone(json.load(response)["latest_cycle"])
                 with urlopen(base+"/api/agent/incidents") as response:
                     self.assertIsNone(json.load(response)["latest_report"])
+                with urlopen(base+"/api/agent/reliability") as response:
+                    self.assertIsNone(json.load(response)["latest_assessment"])
+                registry.append_event("AGENT_RELIABILITY_ASSESSMENT", {
+                    "version": "0.8", "status": "INFO", "assessment": "INSUFFICIENT_DATA",
+                    "digest": "e" * 64, "minimum_data_met": False, "indicator_count": 0,
+                    "safety": {"repairs_performed": 0}})
+                with urlopen(base+"/api/agent/reliability") as response:
+                    self.assertEqual(json.load(response)["latest_assessment"]["payload"]["version"], "0.8")
                 registry.append_event("AGENT_INCIDENT_REPORT", {
                     "version": "0.7", "status": "PASS", "mode": "OBSERVATION_ONLY",
                     "digest": "d" * 64, "incident_count": 0, "events_inspected": 0,
