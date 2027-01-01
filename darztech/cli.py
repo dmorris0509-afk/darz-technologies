@@ -41,6 +41,7 @@ def main():
     evaluations_agent.add_argument("--limit", type=int, default=50)
     failures_agent = agent_sub.add_parser("failures", help="Inspect classified agent failure history")
     failures_agent.add_argument("--limit", type=int, default=50)
+    agent_sub.add_parser("regression", help="Run deterministic agent safety regression scenarios")
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -70,6 +71,16 @@ def main():
             print(json.dumps(registry.agent_evaluations(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "failures":
             print(json.dumps(registry.agent_failures(args.limit), indent=2, ensure_ascii=False))
+        elif args.agent_command == "regression":
+            from .agent.regression import run_regression_suite
+            report = run_regression_suite()
+            event = registry.append_event("AGENT_REGRESSION_SUITE", {
+                "suite": report["suite"], "suite_version": report["suite_version"],
+                "status": report["status"], "cases_passed": report["cases_passed"],
+                "cases_total": report["cases_total"], "digest": report["digest"]})
+            report["event_hash"] = event["event_hash"]
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report["status"] == "PASS" else 2
         elif args.agent_command == "run":
             tools = ToolRegistry()
             tools.register(ToolSpec(

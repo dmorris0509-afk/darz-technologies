@@ -6,3 +6,5 @@ from .runtime import AgentRuntime, ScriptedModel, ToolRegistry, ToolSpec
 
 __all__ = ["AgentRuntime", "EvaluationCase", "EvaluationEngine", "MemoryStore", "OllamaModel",
            "ScriptedModel", "ToolRegistry", "ToolSpec"]
+
+from .regression import run_regression_suite

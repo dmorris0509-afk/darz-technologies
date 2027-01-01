@@ -149,3 +149,10 @@ The local monitor exposes read-only `/api/agent/evaluations` and aggregate evalu
 `AgentRuntime` accepts `max_model_retries` from 0 to 2 (default 1). Only transient model transport exceptions (`RuntimeError`, `TimeoutError`, `ConnectionError`) are retried. A malformed response, invalid tool call, unknown tool, denied approval, or invalid arguments is held immediately; tool calls are never automatically replayed. Approval remains per-call and explicit.
 
 Failures are recorded as hash-linked `AGENT_FAILURE` events with run ID, step, bounded category, attempt number where relevant, and exception class—not raw prompts or model output. Inspect with `python3 -m darztech agent failures --limit 50`; the monitor also shows classified failure history. Automatic retry does not guarantee recovery or model correctness.
+
+
+## Deterministic Agent Regression Laboratory
+
+Run `python3 -m darztech agent regression` to execute seven synthetic policy scenarios covering final responses, allow-listed read-only tool execution, unknown tools, invalid arguments, approval denial, malformed tool calls, and step limits. The suite is deterministic, local-only, and has no external model or network dependency. A compact hash-linked `AGENT_REGRESSION_SUITE` summary is recorded in the local registry. The full report prints case-level outcomes and a SHA-256 digest.
+
+This suite verifies runtime policy behavior only. It does not assess semantic answer quality, factual correctness, model intelligence, or comparative performance between model versions. Those require separately designed model-backed evaluations with controlled prompts and evidence.
