@@ -80,6 +80,9 @@ def main():
     gp.add_argument("--authored-by", required=True); gp.add_argument("--policy-text", required=True)
     gp.add_argument("--version", type=int, default=1)
     governance_sub.add_parser("policies", help="List registered policy metadata")
+    governance_sub.add_parser("verify", help="Verify policy and decision records against audit events")
+    gs = governance_sub.add_parser("status", help="Assess multi-role approval state for an assessment")
+    gs.add_argument("policy_id"); gs.add_argument("version", type=int); gs.add_argument("assessment_digest")
     gd = governance_sub.add_parser("record", help="Record a human decision against a policy version")
     gd.add_argument("policy_id"); gd.add_argument("version", type=int); gd.add_argument("assessment_digest")
     gd.add_argument("decision", choices=["APPROVE", "REJECT", "ESCALATE", "EXCEPTION_REQUESTED"])
@@ -288,13 +291,17 @@ def main():
                     args.required_topic, args.source_digest, args.authored_by, args.policy_text, args.version)
             elif args.governance_command == "policies":
                 result = engine.list_policies()
+            elif args.governance_command == "verify":
+                result = engine.verify()
+            elif args.governance_command == "status":
+                result = engine.assessment_status(args.policy_id, args.version, args.assessment_digest)
             elif args.governance_command == "record":
                 result = engine.record_decision(args.policy_id, args.version, args.assessment_digest,
                     args.decision, args.approver, args.approver_role, args.note)
             else:
                 result = engine.list_decisions()
             print(json.dumps(result, indent=2, ensure_ascii=False))
-            return 0
+            return 0 if not isinstance(result, dict) or result.get("status") not in {"HOLD"} else 2
         elif args.agent_command == "lifecycle":
             from .agent.evidence_lifecycle import EvidenceLifecycleEngine
             result = EvidenceLifecycleEngine(registry).assess(args.stale_after_days)

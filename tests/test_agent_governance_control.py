@@ -75,6 +75,68 @@ class GovernanceControlPlaneTests(unittest.TestCase):
             self.engine.record_decision("AI-WORKFLOW-01", 1, "b" * 64,
                 "MAYBE", "Reviewer", "Governance Officer", "Reviewed.")
 
+    def test_governance_verification_matches_policy_and_decision_events(self):
+        self._register()
+        report = self.engine.verify()
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["policy_record_count"], 1)
+
+    def test_policy_table_tampering_is_detected(self):
+        self._register()
+        with self.registry.connect() as db:
+            db.execute("UPDATE governance_policies SET policy_text='tampered' WHERE policy_id='AI-WORKFLOW-01'")
+        with self.assertRaises(RuntimeError):
+            self.engine.list_policies()
+
+    def test_missing_policy_event_is_detected(self):
+        self._register()
+        with self.registry.connect() as db:
+            db.execute("DELETE FROM events WHERE event_type='GOVERNANCE_POLICY_REGISTERED'")
+        with self.assertRaises(RuntimeError):
+            self.engine.list_policies()
+
+    def test_multi_role_quorum_requires_every_required_role(self):
+        self.engine.register_policy("AI-WORKFLOW-02", "AI workflow",
+            ["Governance Officer", "Security Officer"], ["human approval"],
+            self.digest, "operator", "Two independent role approvals are required.")
+        digest = "c" * 64
+        self.registry.append_event("AGENT_DECISION_ASSURANCE_ASSESSED", {"report_digest": digest})
+        self.engine.record_decision("AI-WORKFLOW-02", 1, digest, "APPROVE",
+            "Reviewer A", "Governance Officer", "Reviewed.")
+        status = self.engine.assessment_status("AI-WORKFLOW-02", 1, digest)
+        self.assertEqual(status["status"], "AWAITING_APPROVALS")
+        self.assertFalse(status["approval_quorum_met"])
+        self.engine.record_decision("AI-WORKFLOW-02", 1, digest, "APPROVE",
+            "Reviewer B", "Security Officer", "Security reviewed.")
+        status = self.engine.assessment_status("AI-WORKFLOW-02", 1, digest)
+        self.assertEqual(status["status"], "APPROVED_BY_REQUIRED_ROLES")
+        self.assertTrue(status["approval_quorum_met"])
+        self.assertFalse(status["execution_authorized"])
+
+    def test_duplicate_role_decision_is_rejected(self):
+        self.engine.register_policy("AI-WORKFLOW-02", "AI workflow",
+            ["Governance Officer", "Security Officer"], ["human approval"],
+            self.digest, "operator", "Two role approvals.")
+        digest = "d" * 64
+        self.registry.append_event("AGENT_DECISION_ASSURANCE_ASSESSED", {"report_digest": digest})
+        self.engine.record_decision("AI-WORKFLOW-02", 1, digest, "APPROVE",
+            "Reviewer A", "Governance Officer", "Reviewed.")
+        with self.assertRaises(ValueError):
+            self.engine.record_decision("AI-WORKFLOW-02", 1, digest, "APPROVE",
+                "Reviewer A2", "Governance Officer", "Duplicate role.")
+
+    def test_escalation_state_overrides_incomplete_quorum(self):
+        self.engine.register_policy("AI-WORKFLOW-02", "AI workflow",
+            ["Governance Officer", "Security Officer"], ["human approval"],
+            self.digest, "operator", "Escalation required when role requests it.")
+        digest = "e" * 64
+        self.registry.append_event("AGENT_DECISION_ASSURANCE_ASSESSED", {"report_digest": digest})
+        self.engine.record_decision("AI-WORKFLOW-02", 1, digest, "ESCALATE",
+            "Reviewer A", "Governance Officer", "Escalating for further review.")
+        status = self.engine.assessment_status("AI-WORKFLOW-02", 1, digest)
+        self.assertEqual(status["status"], "ESCALATED")
+        self.assertFalse(status["execution_authorized"])
+
     def test_registry_integrity_failure_holds(self):
         with self.registry.connect() as db:
             db.execute("UPDATE events SET payload_json='{}' WHERE seq=1")
