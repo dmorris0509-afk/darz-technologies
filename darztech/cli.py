@@ -101,6 +101,15 @@ def main():
     sa = sod_sub.add_parser("assess")
     sa.add_argument("policy_id"); sa.add_argument("version", type=int); sa.add_argument("assessment_digest")
     sod_sub.add_parser("conflicts")
+    constitutional_agent = agent_sub.add_parser("constitutional", help="Register and assess the constitutional governance control plane")
+    constitutional_sub = constitutional_agent.add_subparsers(dest="constitutional_command", required=True)
+    cc = constitutional_sub.add_parser("register", help="Register an immutable evidence-linked constitutional charter")
+    cc.add_argument("charter_id"); cc.add_argument("version", type=int); cc.add_argument("title"); cc.add_argument("source_digest")
+    cc.add_argument("--principle", action="append", required=True); cc.add_argument("--permitted-category", action="append", required=True)
+    cc.add_argument("--required-policy", action="append", default=[]); cc.add_argument("--authored-by", required=True)
+    constitutional_sub.add_parser("list", help="List constitutional charter metadata")
+    constitutional_sub.add_parser("verify", help="Verify charter records against hash-linked events")
+    constitutional_sub.add_parser("assess", help="Assess policy hierarchy and governance coverage against the latest charter")
     lifecycle_agent = agent_sub.add_parser("governance-lifecycle", help="Manage institutional governance lifecycle records")
     lifecycle_sub = lifecycle_agent.add_subparsers(dest="lifecycle_command", required=True)
     lp = lifecycle_sub.add_parser("policy")
@@ -324,6 +333,20 @@ def main():
                 result = engine.list_decisions()
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if not isinstance(result, dict) or result.get("status") not in {"HOLD"} else 2
+        elif args.agent_command == "constitutional":
+            from .agent.constitutional_governance import ConstitutionalGovernanceEngine
+            engine = ConstitutionalGovernanceEngine(registry)
+            if args.constitutional_command == "register":
+                result = engine.register(args.charter_id, args.version, args.title, args.principle,
+                    args.permitted_category, args.required_policy, args.source_digest, args.authored_by)
+            elif args.constitutional_command == "list":
+                result = engine.list_charters()
+            elif args.constitutional_command == "verify":
+                result = engine.verify()
+            else:
+                result = engine.assess()
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if isinstance(result, dict) and result.get("status") == "HOLD" else 0
         elif args.agent_command == "governance-lifecycle":
             from .agent.governance_lifecycle import GovernanceLifecycleEngine
             engine = GovernanceLifecycleEngine(registry)
