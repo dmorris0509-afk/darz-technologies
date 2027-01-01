@@ -42,6 +42,11 @@ def main():
     orchestrate_agent.add_argument("tasks", nargs="+")
     orchestrate_agent.add_argument("--model", default="qwen3:8b")
     orchestrate_agent.add_argument("--max-steps", type=int, default=6)
+    coordinate_agent = agent_sub.add_parser("coordinate", help="Delegate up to ten tasks to bounded local agent roles")
+    coordinate_agent.add_argument("--assignment", action="append", required=True,
+                                  help="Assignment in ID:ROLE:TASK form; dependencies follow earlier assignments")
+    coordinate_agent.add_argument("--model", default="llama3.2:3b")
+    coordinate_agent.add_argument("--max-steps", type=int, default=6)
     ledger_agent = agent_sub.add_parser("ledger", help="Inspect privacy-minimized agent operation receipts")
     ledger_agent.add_argument("--limit", type=int, default=50)
     evaluations_agent = agent_sub.add_parser("evaluations", help="Inspect persisted agent evaluation history")
@@ -184,6 +189,35 @@ def main():
             report["event_hash"] = event["event_hash"]
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "PASS" else 2
+        elif args.agent_command == "coordinate":
+            from .agent.coordination import coordinate_agents
+            assignments = []
+            for raw in args.assignment:
+                parts = raw.split(":", 2)
+                if len(parts) != 3:
+                    raise SystemExit("--assignment must use ID:ROLE:TASK")
+                task_id, role, task = parts
+                dependencies = [assignments[-1]["id"]] if assignments else []
+                assignments.append({"id": task_id, "role": role, "task": task,
+                                    "depends_on": dependencies})
+            tools = ToolRegistry()
+            tools.register(ToolSpec(
+                name="registry_summary",
+                description="Read the local registry summary. No changes are made.",
+                parameters={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+                handler=registry.summary, requires_approval=False))
+            tools.register(ToolSpec(
+                name="verify_registry",
+                description="Verify local event and evidence integrity. Read-only.",
+                parameters={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+                handler=registry.verify, requires_approval=False))
+            def run_role(role, prompt):
+                runtime = AgentRuntime(OllamaModel(model=args.model), tools, registry,
+                                       max_steps=args.max_steps)
+                return runtime.run(prompt)
+            report = coordinate_agents(registry, assignments, run_role)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report["status"] == "COMPLETED" else 2
         elif args.agent_command == "orchestrate":
             from .agent.orchestration import orchestrate_tasks
             tools = ToolRegistry()
