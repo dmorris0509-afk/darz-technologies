@@ -56,6 +56,16 @@ def main():
     evidence_agent = agent_sub.add_parser("evidence", help="Inspect registered local evidence and source provenance")
     evidence_agent.add_argument("--digest", default=None, help="Inspect one exact content digest")
     evidence_agent.add_argument("--limit", type=int, default=100)
+    claim_agent = agent_sub.add_parser("claims", help="Scan source statements and review provenance-linked claims")
+    claim_sub = claim_agent.add_subparsers(dest="claims_command", required=True)
+    claim_sub.add_parser("scan", help="Create idempotent proposals from explicit structured source claims")
+    claim_list = claim_sub.add_parser("list", help="List claim metadata and review status")
+    claim_list.add_argument("--limit", type=int, default=100)
+    claim_review = claim_sub.add_parser("review", help="Verify source-text fidelity or reject a claim")
+    claim_review.add_argument("claim_id")
+    claim_review.add_argument("--decision", choices=["VERIFY_SOURCE_STATEMENT", "REJECT"], required=True)
+    claim_review.add_argument("--reviewer", required=True)
+    claim_review.add_argument("--note", required=True)
     knowledge_agent = agent_sub.add_parser("knowledge", help="Propose, review, and inspect evidence-gated local knowledge")
     knowledge_sub = knowledge_agent.add_subparsers(dest="knowledge_command", required=True)
     propose_knowledge = knowledge_sub.add_parser("propose", help="Propose knowledge with local event provenance")
@@ -211,6 +221,17 @@ def main():
             report["event_hash"] = event["event_hash"]
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "PASS" else 2
+        elif args.agent_command == "claims":
+            from .agent.claim_intelligence import ClaimIntelligenceEngine
+            engine = ClaimIntelligenceEngine(registry)
+            if args.claims_command == "scan":
+                result = engine.scan()
+            elif args.claims_command == "list":
+                result = engine.list(args.limit)
+            else:
+                result = engine.review(args.claim_id, args.decision, args.reviewer, args.note)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
         elif args.agent_command == "evidence":
             from .agent.evidence_intelligence import EvidenceIntelligenceEngine
             report = EvidenceIntelligenceEngine(registry).inspect(args.digest, args.limit)

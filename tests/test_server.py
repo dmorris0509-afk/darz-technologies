@@ -40,6 +40,10 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(evidence_api["registered_source_count"], 2)
                     self.assertFalse(evidence_api["content_exposed"])
                     self.assertNotIn("passages", evidence_api)
+                with urlopen(base+"/api/agent/claims") as response:
+                    claims_api=json.load(response)
+                    self.assertEqual(claims_api["claims"], [])
+                    self.assertFalse(claims_api["content_exposed"])
                 with urlopen(base+"/api/agent/consensus") as response:
                     self.assertIsNone(json.load(response)["latest_consensus"])
                 with urlopen(base+"/api/agent/evaluations") as response:
