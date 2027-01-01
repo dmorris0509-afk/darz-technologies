@@ -1,7 +1,8 @@
 """Bounded, local-first agent runtime primitives."""
 from .evaluation import EvaluationCase, EvaluationEngine
 from .memory import MemoryStore
+from .ollama import OllamaModel
 from .runtime import AgentRuntime, ScriptedModel, ToolRegistry, ToolSpec
 
-__all__ = ["AgentRuntime", "EvaluationCase", "EvaluationEngine", "MemoryStore",
+__all__ = ["AgentRuntime", "EvaluationCase", "EvaluationEngine", "MemoryStore", "OllamaModel",
            "ScriptedModel", "ToolRegistry", "ToolSpec"]

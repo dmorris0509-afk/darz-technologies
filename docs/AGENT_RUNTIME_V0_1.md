@@ -88,6 +88,20 @@ result = AgentRuntime(model, tools, registry, max_steps=3, memory=memory).run(
 print(result)
 ```
 
+## Live local model (Ollama)
+
+Ollama must already be installed, running, and have the selected model available. The adapter defaults to qwen3:8b; it never downloads models and accepts only HTTP loopback addresses on port 11434. It sends prompts only to the local Ollama process. Requests are non-streaming and time-bounded. The runtime supports one tool call per model turn; multiple calls are rejected and held.
+
+Python usage:
+
+    from darztech.agent import AgentRuntime, OllamaModel, ToolRegistry
+    tools = ToolRegistry()
+    runtime = AgentRuntime(OllamaModel(model="qwen3:8b"), tools, max_steps=4)
+    result = runtime.run("Summarize the task using no external tools.")
+    print(result["status"], result["reason"])
+
+No shell, browser, network, filesystem, credential, or remote execution tool is added by this adapter. Model output remains untrusted; the existing allow-list, argument validation, approval gates, step bound, and event receipts remain in force.
+
 ## Safety boundary
 
 - Tools are registered by application code; the model cannot add tools.
@@ -102,4 +116,4 @@ print(result)
 
 ## Current limitations
 
-This slice does not include a live LLM provider, streaming, semantic/vector retrieval, embeddings, MCP, multi-agent coordination, durable job recovery, cost accounting, a human approval UI, or an external evaluation harness. Retrieval is deterministic lexical overlap, not semantic search. Evaluation checks execution policy and trace shape, not answer quality or factual correctness. The scripted model allows control-loop tests without spending money or sending data to a provider.
+This slice does not include streaming, semantic/vector retrieval, embeddings, MCP, multi-agent coordination, durable job recovery, cost accounting, a human approval UI, or an external evaluation harness. Retrieval is deterministic lexical overlap, not semantic search. Evaluation checks execution policy and trace shape, not answer quality or factual correctness. The scripted model allows control-loop tests without spending money or sending data to a provider.
