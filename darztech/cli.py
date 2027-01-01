@@ -59,6 +59,7 @@ def main():
     claim_agent = agent_sub.add_parser("claims", help="Scan source statements and review provenance-linked claims")
     claim_sub = claim_agent.add_subparsers(dest="claims_command", required=True)
     claim_sub.add_parser("scan", help="Create idempotent proposals from explicit structured source claims")
+    claim_sub.add_parser("graph", help="Assess proposition-to-source provenance across recorded claims")
     claim_list = claim_sub.add_parser("list", help="List claim metadata and review status")
     claim_list.add_argument("--limit", type=int, default=100)
     claim_review = claim_sub.add_parser("review", help="Verify source-text fidelity or reject a claim")
@@ -226,6 +227,9 @@ def main():
             engine = ClaimIntelligenceEngine(registry)
             if args.claims_command == "scan":
                 result = engine.scan()
+            elif args.claims_command == "graph":
+                from .agent.claim_graph import ClaimGraphEngine
+                result = ClaimGraphEngine(registry).assess()
             elif args.claims_command == "list":
                 result = engine.list(args.limit)
             else:
