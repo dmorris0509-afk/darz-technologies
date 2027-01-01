@@ -28,6 +28,7 @@ class OllamaModelTests(unittest.TestCase):
     @patch("darztech.agent.ollama.urlopen")
     def test_multiple_calls_fail_closed(self, open_url):
         open_url.return_value = FakeResponse({"message": {"tool_calls": [{"function": {"name": "a", "arguments": {}}}, {"function": {"name": "b", "arguments": {}}}]}})
-        self.assertIsNone(OllamaModel().complete([{"role": "user", "content": "both"}], [])["tool_call"]["name"])
+        self.assertEqual(OllamaModel().complete([{"role": "user", "content": "both"}], []),
+                         {"error": "multiple_tool_calls_not_supported"})
 
 if __name__ == "__main__": unittest.main()

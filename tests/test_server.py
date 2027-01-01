@@ -32,6 +32,8 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(json.load(response)["operations"],[])
                 with urlopen(base+"/api/agent/evaluations") as response:
                     self.assertEqual(json.load(response)["evaluations"],[])
+                with urlopen(base+"/api/agent/failures") as response:
+                    self.assertEqual(json.load(response)["failures"],[])
                 registry.record_agent_evaluation(run_id="test-run", status="PASS",
                     checks_passed=4, checks_total=4, evaluation_digest="a"*64)
                 with urlopen(base+"/api/agent/evaluations") as response:

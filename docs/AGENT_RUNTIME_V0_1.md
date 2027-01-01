@@ -142,3 +142,10 @@ Evaluation history is stored as hash-linked `AGENT_EVALUATION` events. Each even
     python3 -m darztech agent evaluations --limit 50
 
 The local monitor exposes read-only `/api/agent/evaluations` and aggregate evaluation counts at `/api/agent/overview`. A missing evaluation history is shown as not persisted, never as a pass.
+
+
+## Bounded model recovery and failure classification
+
+`AgentRuntime` accepts `max_model_retries` from 0 to 2 (default 1). Only transient model transport exceptions (`RuntimeError`, `TimeoutError`, `ConnectionError`) are retried. A malformed response, invalid tool call, unknown tool, denied approval, or invalid arguments is held immediately; tool calls are never automatically replayed. Approval remains per-call and explicit.
+
+Failures are recorded as hash-linked `AGENT_FAILURE` events with run ID, step, bounded category, attempt number where relevant, and exception class—not raw prompts or model output. Inspect with `python3 -m darztech agent failures --limit 50`; the monitor also shows classified failure history. Automatic retry does not guarantee recovery or model correctness.

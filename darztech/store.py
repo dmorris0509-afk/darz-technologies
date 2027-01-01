@@ -181,6 +181,16 @@ class Registry:
             "evaluation_digest": evaluation_digest,
         })
 
+    def agent_failures(self, limit: int = 50) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events WHERE event_type = 'AGENT_FAILURE' ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
     def agent_evaluations(self, limit: int = 50) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 200))
         with self.connect() as db:
@@ -210,6 +220,10 @@ class Registry:
                 "SELECT occurred_at, event_hash FROM events WHERE event_type = 'AGENT_OPERATION' "
                 "ORDER BY seq DESC LIMIT 1"
             ).fetchone()
+            failure_rows = db.execute(
+                "SELECT json_extract(payload_json, '$.category') AS category, COUNT(*) AS total "
+                "FROM events WHERE event_type = 'AGENT_FAILURE' GROUP BY category"
+            ).fetchall()
             evaluation_rows = db.execute(
                 "SELECT json_extract(payload_json, '$.status') AS status, COUNT(*) AS total "
                 "FROM events WHERE event_type = 'AGENT_EVALUATION' GROUP BY status"
@@ -227,6 +241,8 @@ class Registry:
             "approval_counts": {str(row['approval']): int(row['total']) for row in approvals},
             "outcome_counts": {str(row['status']): int(row['total']) for row in outcomes},
             "latest_operation": dict(latest) if latest else None,
+            "failure_counts": {str(row["category"]): int(row["total"]) for row in failure_rows},
+            "failure_total": sum(int(row["total"]) for row in failure_rows),
             "evaluation_counts": {str(row["status"]): int(row["total"]) for row in evaluation_rows},
             "evaluation_total": sum(int(row["total"]) for row in evaluation_rows),
             "latest_evaluation": ({"occurred_at": latest_evaluation["occurred_at"],

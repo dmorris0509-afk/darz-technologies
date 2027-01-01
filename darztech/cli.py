@@ -34,10 +34,13 @@ def main():
     run_agent.add_argument("task")
     run_agent.add_argument("--model", default="qwen3:8b")
     run_agent.add_argument("--max-steps", type=int, default=6)
+    run_agent.add_argument("--model-retries", type=int, default=1, choices=range(0, 3))
     ledger_agent = agent_sub.add_parser("ledger", help="Inspect privacy-minimized agent operation receipts")
     ledger_agent.add_argument("--limit", type=int, default=50)
     evaluations_agent = agent_sub.add_parser("evaluations", help="Inspect persisted agent evaluation history")
     evaluations_agent.add_argument("--limit", type=int, default=50)
+    failures_agent = agent_sub.add_parser("failures", help="Inspect classified agent failure history")
+    failures_agent.add_argument("--limit", type=int, default=50)
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -65,6 +68,8 @@ def main():
             print(json.dumps(registry.agent_operations(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "evaluations":
             print(json.dumps(registry.agent_evaluations(args.limit), indent=2, ensure_ascii=False))
+        elif args.agent_command == "failures":
+            print(json.dumps(registry.agent_failures(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "run":
             tools = ToolRegistry()
             tools.register(ToolSpec(
@@ -105,7 +110,8 @@ def main():
                 print("Decision:", "APPROVED" if approved else "DENIED")
                 return approved
 
-            runtime = AgentRuntime(OllamaModel(model=args.model), tools, registry, max_steps=args.max_steps)
+            runtime = AgentRuntime(OllamaModel(model=args.model), tools, registry,
+                                   max_steps=args.max_steps, max_model_retries=args.model_retries)
             result = runtime.run(args.task, approval_handler=review)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if result["status"] == "COMPLETED" else 2

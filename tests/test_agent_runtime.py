@@ -113,6 +113,42 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(payload["approval"], "DENIED")
         self.assertNotIn("private payload", str(payload))
 
+    def test_transient_model_failure_retries_within_configured_bound(self):
+        class FlakyModel:
+            def __init__(self): self.calls = 0
+            def complete(self, messages, tools):
+                self.calls += 1
+                if self.calls == 1:
+                    raise RuntimeError("temporary local transport failure")
+                return {"content": "Recovered safely.", "stop": True}
+        model = FlakyModel()
+        result = AgentRuntime(model, self.tools, self.registry, max_model_retries=1).run("Recover")
+        self.assertEqual(model.calls, 2)
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertEqual(result["failures"][0]["category"], "MODEL_TRANSPORT_ERROR")
+        self.assertIn("AGENT_FAILURE", [e["event_type"] for e in self.registry.events(20)])
+        self.assertEqual(self.registry.agent_failures()[0]["payload"]["category"], "MODEL_TRANSPORT_ERROR")
+
+    def test_model_retry_exhaustion_holds_and_records_failure(self):
+        class BrokenModel:
+            def __init__(self): self.calls = 0
+            def complete(self, messages, tools):
+                self.calls += 1
+                raise RuntimeError("local model unavailable")
+        model = BrokenModel()
+        result = AgentRuntime(model, self.tools, self.registry, max_model_retries=1).run("Recover")
+        self.assertEqual(model.calls, 2)
+        self.assertEqual(result["status"], "HOLD")
+        self.assertEqual(result["failures"][-1]["category"], "MODEL_TRANSPORT_ERROR")
+        self.assertEqual(self.registry.verify()["overall"], "PASS")
+
+    def test_malformed_tool_call_is_classified_without_retrying_tool(self):
+        model = ScriptedModel([{ "tool_call": {"name": None, "arguments": {}} }])
+        result = AgentRuntime(model, self.tools, self.registry, max_model_retries=2).run("Malformed")
+        self.assertEqual(result["status"], "HOLD")
+        self.assertEqual(result["failures"][0]["category"], "MALFORMED_TOOL_CALL")
+        self.assertEqual(len(result["failures"]), 1)
+
     def test_step_limit_is_bounded(self):
         model = ScriptedModel([{"tool_call": {"name": "echo", "arguments": {"text": "x"}}}] * 4)
         result = AgentRuntime(model, self.tools, max_steps=2).run("Loop")

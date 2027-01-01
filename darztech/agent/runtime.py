@@ -87,13 +87,16 @@ class AgentRuntime:
     """Bounded tool loop with explicit approvals, optional memory, and hashed traces."""
     def __init__(self, model: Model, tools: ToolRegistry, registry: Registry | None = None,
                  max_steps: int = 6, memory: MemoryStore | None = None,
-                 memory_limit: int = 5) -> None:
+                 memory_limit: int = 5, max_model_retries: int = 1) -> None:
         if not 1 <= max_steps <= 25:
             raise ValueError("max_steps must be between 1 and 25")
         if not 1 <= memory_limit <= 20:
             raise ValueError("memory_limit must be between 1 and 20")
+        if not 0 <= max_model_retries <= 2:
+            raise ValueError("max_model_retries must be between 0 and 2")
         self.model, self.tools, self.registry = model, tools, registry
         self.max_steps, self.memory, self.memory_limit = max_steps, memory, memory_limit
+        self.max_model_retries = max_model_retries
 
     def run(self, task: str, approved_tools: set[str] | None = None,
             approval_handler: Callable[[ToolSpec, dict[str, Any]], bool] | None = None) -> dict[str, Any]:
@@ -114,8 +117,24 @@ class AgentRuntime:
         messages.append({"role": "user", "content": task})
         receipts: list[dict[str, Any]] = []
         traces: list[dict[str, Any]] = []
+        failures: list[dict[str, Any]] = []
         for step in range(1, self.max_steps + 1):
-            response = self.model.complete(messages, self.tools.schemas())
+            response = None
+            for attempt in range(self.max_model_retries + 1):
+                try:
+                    response = self.model.complete(messages, self.tools.schemas())
+                    break
+                except (RuntimeError, TimeoutError, ConnectionError) as exc:
+                    failure = {"step": step, "attempt": attempt + 1,
+                               "category": "MODEL_TRANSPORT_ERROR",
+                               "exception": type(exc).__name__}
+                    failures.append(failure)
+                    if attempt >= self.max_model_retries:
+                        traces.append({"run_id": run_id, "step": step,
+                                       "decision": "MODEL_RETRIES_EXHAUSTED",
+                                       "failure_category": "MODEL_TRANSPORT_ERROR"})
+                        return self._finish(run_id, "HOLD", "model request failed after bounded retries",
+                                            step, receipts, retrieved, traces, failures)
             response_digest = hashlib.sha256(canonical(response).encode("utf-8")).hexdigest()
             call = response.get("tool_call") if isinstance(response, dict) else None
             trace = {"run_id": run_id, "step": step, "response_digest": response_digest,
@@ -124,18 +143,27 @@ class AgentRuntime:
             if not isinstance(response, dict):
                 trace["decision"] = "INVALID_RESPONSE"
                 traces.append(trace)
+                failures.append({"step": step, "category": "INVALID_MODEL_RESPONSE", "exception": None})
                 return self._finish(run_id, "HOLD", "model response was not an object",
-                                    step, receipts, retrieved, traces)
+                                    step, receipts, retrieved, traces, failures)
+            if response.get("error"):
+                trace["decision"] = "MODEL_ADAPTER_ERROR"
+                trace["failure_category"] = "INVALID_MODEL_RESPONSE"
+                traces.append(trace)
+                failures.append({"step": step, "category": "INVALID_MODEL_RESPONSE", "exception": str(response["error"])[:80]})
+                return self._finish(run_id, "HOLD", "model adapter rejected its response",
+                                    step, receipts, retrieved, traces, failures)
             if call is None:
                 traces.append(trace)
                 outcome = "COMPLETED" if response.get("stop", True) else "HOLD"
                 return self._finish(run_id, outcome, str(response.get("content", "")),
-                                    step, receipts, retrieved, traces)
+                                    step, receipts, retrieved, traces, failures)
             if not isinstance(call, dict) or not isinstance(call.get("name"), str):
                 trace["decision"] = "MALFORMED_TOOL_CALL"
                 traces.append(trace)
+                failures.append({"step": step, "category": "MALFORMED_TOOL_CALL", "exception": None})
                 return self._finish(run_id, "HOLD", "malformed tool call",
-                                    step, receipts, retrieved, traces)
+                                    step, receipts, retrieved, traces, failures)
             name, arguments = call["name"], call.get("arguments", {})
             spec = self.tools.get(name)
             call_approved = name in approved
@@ -169,7 +197,9 @@ class AgentRuntime:
                         run_id=run_id, step=step, tool=name, status=operation_status,
                         approval=approval_state, argument_digest=argument_digest,
                         result_digest=result_digest, failure_code=failure_code)
-                return self._finish(run_id, "HOLD", str(exc), step, receipts, retrieved, traces)
+                failures.append({"step": step, "category": "TOOL_POLICY_OR_ARGUMENT_DENIAL",
+                                 "exception": type(exc).__name__})
+                return self._finish(run_id, "HOLD", str(exc), step, receipts, retrieved, traces, failures)
             if self.registry is not None:
                 self.registry.record_agent_operation(
                     run_id=run_id, step=step, tool=name, status=operation_status,
@@ -180,17 +210,19 @@ class AgentRuntime:
             receipts.append(receipt)
             messages.append({"role": "assistant", "tool_call": call})
             messages.append({"role": "tool", "name": name, "content": result})
+        failures.append({"step": self.max_steps, "category": "STEP_LIMIT_EXCEEDED", "exception": None})
         return self._finish(run_id, "HOLD", "maximum agent steps reached",
-                            self.max_steps, receipts, retrieved, traces)
+                            self.max_steps, receipts, retrieved, traces, failures)
 
     def _finish(self, run_id: str, status: str, reason: str, steps: int,
                 receipts: list[dict[str, Any]], retrieved: list[dict[str, Any]],
-                traces: list[dict[str, Any]]) -> dict[str, Any]:
+                traces: list[dict[str, Any]], failures: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         trace_digest = hashlib.sha256(canonical(traces).encode("utf-8")).hexdigest()
         result = {"run_id": run_id, "status": status, "reason": reason, "steps": steps,
                   "receipts": receipts, "traces": traces, "trace_digest": trace_digest,
                   "memory_hits": [{"memory_id": item["memory_id"], "content_hash": item["content_hash"],
-                                   "score": item["score"]} for item in retrieved]}
+                                   "score": item["score"]} for item in retrieved],
+                  "failures": list(failures or [])}
         if self.registry is not None:
             for trace in traces:
                 self.registry.append_event("AGENT_TRACE_STEP", trace)
@@ -200,6 +232,8 @@ class AgentRuntime:
                 "trace_digest": trace_digest, "trace_steps": len(traces),
                 "execution_permitted": status == "COMPLETED"})
             result["event_hash"] = event["event_hash"]
+            for failure in result["failures"]:
+                self.registry.append_event("AGENT_FAILURE", {"run_id": run_id, **failure})
             evaluation = EvaluationEngine().evaluate(
                 result,
                 EvaluationCase(

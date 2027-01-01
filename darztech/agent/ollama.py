@@ -57,8 +57,10 @@ class OllamaModel:
             raise RuntimeError("local Ollama returned an invalid chat response")
         message = body["message"]
         calls = message.get("tool_calls") or []
-        if not isinstance(calls, list) or len(calls) > 1:
-            return {"tool_call": {"name": None, "arguments": {"multiple_calls": True}}}
+        if not isinstance(calls, list):
+            return {"error": "invalid_tool_calls_container"}
+        if len(calls) > 1:
+            return {"error": "multiple_tool_calls_not_supported"}
         if calls:
             function = calls[0].get("function", {}) if isinstance(calls[0], dict) else {}
             arguments = function.get("arguments", {})
