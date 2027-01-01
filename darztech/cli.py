@@ -45,6 +45,8 @@ def main():
     benchmark_agent = agent_sub.add_parser("benchmark", help="Benchmark installed local Ollama models")
     benchmark_agent.add_argument("--models", nargs="+", default=["qwen3:8b", "llama3.2:3b", "gemma3:12b"])
     benchmark_agent.add_argument("--timeout", type=float, default=120.0)
+    route_agent = agent_sub.add_parser("route", help="Select a local model using persisted benchmark evidence")
+    route_agent.add_argument("--task-type", choices=["fast_response", "tool_call", "structured_json"], required=True)
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -74,6 +76,18 @@ def main():
             print(json.dumps(registry.agent_evaluations(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "failures":
             print(json.dumps(registry.agent_failures(args.limit), indent=2, ensure_ascii=False))
+        elif args.agent_command == "route":
+            from .agent.routing import choose_model
+            decision = choose_model(args.task_type, registry.agent_model_benchmarks())
+            if decision["status"] == "ROUTED":
+                event = registry.append_event("AGENT_MODEL_ROUTE", {
+                    "task_type": decision["task_type"], "model": decision["model"],
+                    "latency_ms": decision["latency_ms"], "evidence_case": decision["evidence_case"],
+                    "evidence_event_hash": decision["event_hash"], "candidate_count": decision["candidate_count"],
+                    "status": decision["status"]})
+                decision["route_event_hash"] = event["event_hash"]
+            print(json.dumps(decision, indent=2, ensure_ascii=False))
+            return 0 if decision["status"] == "ROUTED" else 2
         elif args.agent_command == "benchmark":
             from .agent.benchmark import benchmark_models
             import hashlib
@@ -85,7 +99,10 @@ def main():
                 "models_tested": report["models_tested"], "digest": digest,
                 "model_summaries": [{"model": item["model"], "status": item["status"],
                                      "cases_passed": item["cases_passed"], "cases_total": item["cases_total"],
-                                     "mean_latency_ms": item["mean_latency_ms"]} for item in report["results"]]})
+                                     "mean_latency_ms": item["mean_latency_ms"],
+                                     "cases": [{"case": case["case"], "passed": case["passed"],
+                                                "latency_ms": case["latency_ms"]} for case in item["cases"]]}
+                                    for item in report["results"]]})
             report["digest"] = digest
             report["event_hash"] = event["event_hash"]
             print(json.dumps(report, indent=2, ensure_ascii=False))

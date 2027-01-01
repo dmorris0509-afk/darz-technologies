@@ -181,6 +181,17 @@ class Registry:
             "evaluation_digest": evaluation_digest,
         })
 
+    def agent_model_benchmarks(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Return newest persisted model benchmark evidence."""
+        limit = max(1, min(int(limit), 500))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events WHERE event_type = 'AGENT_MODEL_BENCHMARK' ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
     def agent_failures(self, limit: int = 50) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 200))
         with self.connect() as db:

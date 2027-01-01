@@ -163,3 +163,23 @@ This suite verifies runtime policy behavior only. It does not assess semantic an
 Run `python3 -m darztech agent benchmark` to measure the installed `qwen3:8b`, `llama3.2:3b`, and `gemma3:12b` models, or pass explicit model names with `--models`. Each model receives three small synthetic prompts: final-response availability, exact tool-call shape, and structured JSON compliance. Per-case latency and pass/fail are reported. A compact hash-linked `AGENT_MODEL_BENCHMARK` summary is recorded. The command never downloads models and uses the loopback-only Ollama adapter.
 
 Results are narrow behavioral measurements, not factuality, semantic quality, general intelligence, or a universal model ranking. Mean latency is measured for these individual requests on the current Mac and can vary with model warm-up, memory pressure, and runtime state. VRAM/RAM attribution is not reported by this initial version.
+
+## Adaptive Model Routing Ω∞ v0.1
+
+The deterministic router selects a local model only from persisted, case-level benchmark evidence. Supported profiles are `fast_response` (final-response case), `tool_call` (tool-call-shape case), and `structured_json` (structured JSON case). For each model, the newest benchmark event is authoritative; a newer failed or missing case does not fall back to older success. The router chooses the lowest measured latency among models with a PASS for the requested case. Missing evidence returns `UNVERIFIED` and does not select a model.
+
+Run a fresh evidence-producing benchmark:
+
+```bash
+python3 -m darztech agent benchmark --models qwen3:8b llama3.2:3b gemma3:12b
+```
+
+Inspect a routing decision:
+
+```bash
+python3 -m darztech agent route --task-type tool_call
+```
+
+Benchmark events now retain per-case pass/fail and latency values (not prompts or model outputs), allowing later routing decisions to be audited. A successful route appends a hash-linked `AGENT_MODEL_ROUTE` event referencing the benchmark event hash. This command selects a model only; it does not execute tools, modify the tool allow-list, change permissions, or bypass per-call human approval. Existing `agent run` default remains `qwen3:8b`; routing is explicit and does not silently change that default.
+
+The router's evidence is limited to the small synthetic benchmark cases and local measured latency. It is not a general intelligence, factuality, or safety certification.
