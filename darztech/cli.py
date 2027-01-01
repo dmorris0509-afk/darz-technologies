@@ -79,6 +79,8 @@ def main():
     package_agent.add_argument("--output-dir", default=None, help="Destination directory (default: local registry governance-packages)")
     package_agent.add_argument("--package-id", default=None)
     package_agent.add_argument("--limit", type=int, default=500)
+    verify_package_agent = agent_sub.add_parser("verify-package", help="Verify an exported governance evidence package and its SHA-256 manifest")
+    verify_package_agent.add_argument("package_dir")
     governance_agent = agent_sub.add_parser("governance", help="Register institutional policies and record human decision receipts")
     governance_sub = governance_agent.add_subparsers(dest="governance_command", required=True)
     gp = governance_sub.add_parser("register", help="Register an immutable operator-authored policy version")
@@ -336,6 +338,11 @@ def main():
             result = GovernanceEvidencePackageGenerator(registry).generate(args.output_dir, args.package_id, args.limit)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
+        elif args.agent_command == "verify-package":
+            from .agent.governance_evidence_verifier import GovernanceEvidencePackageVerifier
+            result = GovernanceEvidencePackageVerifier().verify(args.package_dir)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0 if result["status"] == "PASS" else 2
         elif args.agent_command == "decision-trace":
             from .agent.decision_traceability import DecisionTraceabilityEngine
             result = DecisionTraceabilityEngine(registry).assess(args.receipt_id)
