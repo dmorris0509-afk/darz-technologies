@@ -53,6 +53,9 @@ def main():
     research_agent = agent_sub.add_parser("research", help="Search local evidence and identify research gaps")
     research_agent.add_argument("question")
     research_agent.add_argument("--limit", type=int, default=10)
+    evidence_agent = agent_sub.add_parser("evidence", help="Inspect registered local evidence and source provenance")
+    evidence_agent.add_argument("--digest", default=None, help="Inspect one exact content digest")
+    evidence_agent.add_argument("--limit", type=int, default=100)
     knowledge_agent = agent_sub.add_parser("knowledge", help="Propose, review, and inspect evidence-gated local knowledge")
     knowledge_sub = knowledge_agent.add_subparsers(dest="knowledge_command", required=True)
     propose_knowledge = knowledge_sub.add_parser("propose", help="Propose knowledge with local event provenance")
@@ -208,6 +211,11 @@ def main():
             report["event_hash"] = event["event_hash"]
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "PASS" else 2
+        elif args.agent_command == "evidence":
+            from .agent.evidence_intelligence import EvidenceIntelligenceEngine
+            report = EvidenceIntelligenceEngine(registry).inspect(args.digest, args.limit)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report["status"] == "INSPECTED" else 2
         elif args.agent_command == "research":
             from .agent.research import ResearchDiscoveryEngine
             report = ResearchDiscoveryEngine(registry).discover(args.question, args.limit)

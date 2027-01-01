@@ -34,6 +34,12 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(json.load(response)["knowledge"], [])
                 with urlopen(base+"/api/agent/research") as response:
                     self.assertIsNone(json.load(response)["latest_discovery"])
+                registry.register_evidence(b"PRIVATE SOURCE TEXT MUST NOT APPEAR", "private.txt", "text/plain", "PRIVATE_LOCAL")
+                with urlopen(base+"/api/agent/evidence") as response:
+                    evidence_api=json.load(response)
+                    self.assertEqual(evidence_api["registered_source_count"], 2)
+                    self.assertFalse(evidence_api["content_exposed"])
+                    self.assertNotIn("passages", evidence_api)
                 with urlopen(base+"/api/agent/consensus") as response:
                     self.assertIsNone(json.load(response)["latest_consensus"])
                 with urlopen(base+"/api/agent/evaluations") as response:
