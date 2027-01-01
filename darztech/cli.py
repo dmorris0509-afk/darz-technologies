@@ -67,6 +67,10 @@ def main():
     claim_review.add_argument("--decision", choices=["VERIFY_SOURCE_STATEMENT", "REJECT"], required=True)
     claim_review.add_argument("--reviewer", required=True)
     claim_review.add_argument("--note", required=True)
+    decision_agent = agent_sub.add_parser("decision", help="Assess evidence readiness for a human decision; does not decide or execute")
+    decision_agent.add_argument("question")
+    decision_agent.add_argument("--required-topic", action="append", default=[])
+    decision_agent.add_argument("--limit", type=int, default=100)
     lifecycle_agent = agent_sub.add_parser("lifecycle", help="Assess evidence, claim, origin, and knowledge lifecycle state")
     lifecycle_agent.add_argument("--stale-after-days", type=int, default=90)
     origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
@@ -257,6 +261,11 @@ def main():
             report = ResearchDiscoveryEngine(registry).discover(args.question, args.limit)
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "LOCAL_RECORDS_FOUND" else 2
+        elif args.agent_command == "decision":
+            from .agent.decision_assurance import DecisionAssuranceEngine
+            report = DecisionAssuranceEngine(registry).assess(args.question, args.required_topic, args.limit)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 2 if report["status"] != "READY_FOR_HUMAN_REVIEW" else 0
         elif args.agent_command == "lifecycle":
             from .agent.evidence_lifecycle import EvidenceLifecycleEngine
             result = EvidenceLifecycleEngine(registry).assess(args.stale_after_days)
