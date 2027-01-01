@@ -1,6 +1,6 @@
 import unittest
 
-from darztech.agent.routing import choose_model
+from darztech.agent.routing import choose_model, route_and_record
 
 
 def event(seq, summaries):
@@ -38,6 +38,32 @@ class AdaptiveRoutingTests(unittest.TestCase):
         older = event(1, [{"model": "qwen3:8b", "cases": [{"case": "tool_call_shape", "passed": True, "latency_ms": 100}]}])
         newer = event(2, [{"model": "qwen3:8b", "cases": [{"case": "tool_call_shape", "passed": False, "latency_ms": 90}]}])
         self.assertEqual(choose_model("tool_call", [newer, older])["status"], "UNVERIFIED")
+
+
+    def test_route_and_record_persists_evidence_reference(self):
+        class FakeRegistry:
+            def __init__(self):
+                self.events = []
+            def agent_model_benchmarks(self):
+                return [event(7, [{"model": "llama3.2:3b",
+                                   "cases": [{"case": "tool_call_shape", "passed": True, "latency_ms": 12}]}])]
+            def append_event(self, event_type, payload):
+                self.events.append((event_type, payload))
+                return {"event_hash": "f" * 64}
+        registry = FakeRegistry()
+        result = route_and_record(registry, "tool_call")
+        self.assertEqual(result["status"], "ROUTED")
+        self.assertEqual(result["route_event_hash"], "f" * 64)
+        self.assertEqual(registry.events[0][0], "AGENT_MODEL_ROUTE")
+        self.assertEqual(registry.events[0][1]["evidence_event_hash"], f"{7:064x}")
+
+    def test_unverified_route_does_not_persist_route_event(self):
+        class FakeRegistry:
+            def agent_model_benchmarks(self):
+                return []
+            def append_event(self, *args):
+                raise AssertionError("unverified route must not be recorded as a selection")
+        self.assertEqual(route_and_record(FakeRegistry(), "tool_call")["status"], "UNVERIFIED")
 
     def test_rejects_unknown_task(self):
         with self.assertRaises(ValueError):

@@ -38,3 +38,16 @@ def choose_model(task_type: str, benchmark_events: list[dict[str, Any]]) -> dict
     return {"status": "ROUTED", "task_type": task_type, **selected,
             "evidence_case": case_name, "candidate_count": len(candidates),
             "reason": "Lowest measured latency among models with persisted PASS evidence."}
+
+
+def route_and_record(registry: Any, task_type: str) -> dict[str, Any]:
+    """Resolve a route and persist its evidence-linked decision."""
+    decision = choose_model(task_type, registry.agent_model_benchmarks())
+    if decision["status"] == "ROUTED":
+        event = registry.append_event("AGENT_MODEL_ROUTE", {
+            "task_type": decision["task_type"], "model": decision["model"],
+            "latency_ms": decision["latency_ms"], "evidence_case": decision["evidence_case"],
+            "evidence_event_hash": decision["event_hash"],
+            "candidate_count": decision["candidate_count"], "status": decision["status"]})
+        decision["route_event_hash"] = event["event_hash"]
+    return decision

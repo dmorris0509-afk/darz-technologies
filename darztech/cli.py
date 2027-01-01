@@ -32,7 +32,10 @@ def main():
     agent_sub = agent.add_subparsers(dest="agent_command", required=True)
     run_agent = agent_sub.add_parser("run", help="Run a task with local Ollama and review protected actions")
     run_agent.add_argument("task")
-    run_agent.add_argument("--model", default="qwen3:8b")
+    model_choice = run_agent.add_mutually_exclusive_group()
+    model_choice.add_argument("--model", default=None, help="Explicit installed Ollama model (default: qwen3:8b)")
+    model_choice.add_argument("--routing-profile", choices=["fast_response", "tool_call", "structured_json"],
+                              help="Select a model using the latest persisted benchmark evidence")
     run_agent.add_argument("--max-steps", type=int, default=6)
     run_agent.add_argument("--model-retries", type=int, default=1, choices=range(0, 3))
     ledger_agent = agent_sub.add_parser("ledger", help="Inspect privacy-minimized agent operation receipts")
@@ -77,15 +80,8 @@ def main():
         elif args.agent_command == "failures":
             print(json.dumps(registry.agent_failures(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "route":
-            from .agent.routing import choose_model
-            decision = choose_model(args.task_type, registry.agent_model_benchmarks())
-            if decision["status"] == "ROUTED":
-                event = registry.append_event("AGENT_MODEL_ROUTE", {
-                    "task_type": decision["task_type"], "model": decision["model"],
-                    "latency_ms": decision["latency_ms"], "evidence_case": decision["evidence_case"],
-                    "evidence_event_hash": decision["event_hash"], "candidate_count": decision["candidate_count"],
-                    "status": decision["status"]})
-                decision["route_event_hash"] = event["event_hash"]
+            from .agent.routing import route_and_record
+            decision = route_and_record(registry, args.task_type)
             print(json.dumps(decision, indent=2, ensure_ascii=False))
             return 0 if decision["status"] == "ROUTED" else 2
         elif args.agent_command == "benchmark":
@@ -157,9 +153,26 @@ def main():
                 print("Decision:", "APPROVED" if approved else "DENIED")
                 return approved
 
-            runtime = AgentRuntime(OllamaModel(model=args.model), tools, registry,
+            route_decision = None
+            if args.routing_profile:
+                from .agent.routing import route_and_record
+                route_decision = route_and_record(registry, args.routing_profile)
+                if route_decision["status"] != "ROUTED":
+                    print(json.dumps({"status": "HOLD", "reason": "routing evidence unavailable",
+                                      "routing": route_decision}, indent=2, ensure_ascii=False))
+                    return 2
+                selected_model = route_decision["model"]
+            else:
+                selected_model = args.model or "qwen3:8b"
+            runtime = AgentRuntime(OllamaModel(model=selected_model), tools, registry,
                                    max_steps=args.max_steps, max_model_retries=args.model_retries)
             result = runtime.run(args.task, approval_handler=review)
+            result["model_selection"] = {
+                "model": selected_model,
+                "mode": "EVIDENCE_ROUTED" if route_decision else ("EXPLICIT" if args.model else "DEFAULT"),
+                "routing_profile": args.routing_profile,
+                "route_event_hash": route_decision.get("route_event_hash") if route_decision else None,
+            }
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if result["status"] == "COMPLETED" else 2
     elif args.command == "memory":

@@ -183,3 +183,20 @@ python3 -m darztech agent route --task-type tool_call
 Benchmark events now retain per-case pass/fail and latency values (not prompts or model outputs), allowing later routing decisions to be audited. A successful route appends a hash-linked `AGENT_MODEL_ROUTE` event referencing the benchmark event hash. This command selects a model only; it does not execute tools, modify the tool allow-list, change permissions, or bypass per-call human approval. Existing `agent run` default remains `qwen3:8b`; routing is explicit and does not silently change that default.
 
 The router's evidence is limited to the small synthetic benchmark cases and local measured latency. It is not a general intelligence, factuality, or safety certification.
+
+## Adaptive Runtime Integration Ω∞ v0.2
+
+The runtime can now opt into evidence-backed model selection without changing its default behavior. The model and routing profile are mutually exclusive CLI options:
+
+```bash
+# Existing default remains qwen3:8b
+python3 -m darztech agent run "Your task"
+
+# Explicit model override
+python3 -m darztech agent run --model qwen3:8b "Your task"
+
+# Evidence-backed routing (requires latest PASS benchmark evidence)
+python3 -m darztech agent run --routing-profile tool_call "Your task"
+```
+
+A routed run records an `AGENT_MODEL_ROUTE` event before starting the runtime and includes model-selection metadata in its run result. If evidence is missing or the latest case failed, the command returns HOLD without starting the agent. The routing profile selects a model only; the runtime retains its existing step limit, bounded retry behavior, explicit tool allow-list, argument validation, and per-call human approval handler. Routing does not grant permission to execute any tool.
