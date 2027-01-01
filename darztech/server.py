@@ -25,6 +25,8 @@ def make_handler(registry: Registry):
             if path=="/api/health": return self.send_json(200,{"status":"ok","mode":"local-only"})
             if path=="/api/summary": return self.send_json(200,registry.summary())
             if path=="/api/events": return self.send_json(200,{"events":registry.events()})
+            if path=="/api/agent/overview": return self.send_json(200,registry.agent_overview())
+            if path=="/api/agent/operations": return self.send_json(200,{"operations":registry.agent_operations(50)})
             if path=="/api/verify":
                 result=registry.verify()
                 return self.send_json(200 if result["overall"]=="PASS" else 409,result)

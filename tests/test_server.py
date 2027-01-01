@@ -17,9 +17,18 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(json.load(response)["mode"],"local-only")
                 with urlopen(base+"/") as response:
                     self.assertIn(b"DAR-Z Technologies",response.read())
+                with urlopen(base+"/monitor.html") as response:
+                    self.assertIn(b"AGENT HEALTH &amp; GOVERNANCE",response.read())
                 req=Request(base+"/api/demo-event",data=b"{}",headers={"Content-Type":"application/json"},method="POST")
                 with urlopen(req) as response: self.assertTrue(json.load(response)["created"])
                 with urlopen(base+"/api/verify") as response: self.assertEqual(json.load(response)["overall"],"PASS")
+                with urlopen(base+"/api/agent/overview") as response:
+                    overview=json.load(response)
+                    self.assertEqual(overview["mode"],"LOCAL_ONLY")
+                    self.assertEqual(overview["operation_count"],0)
+                    self.assertEqual(overview["evaluation_status"],"NOT_PERSISTED")
+                with urlopen(base+"/api/agent/operations") as response:
+                    self.assertEqual(json.load(response)["operations"],[])
             finally:
                 server.shutdown(); server.server_close(); thread.join(timeout=2)
 

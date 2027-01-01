@@ -165,6 +165,38 @@ class Registry:
             ).fetchall()
         return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
 
+    def agent_overview(self) -> dict[str, Any]:
+        """Return aggregate agent governance status without raw task or tool content."""
+        with self.connect() as db:
+            counts = db.execute(
+                "SELECT event_type, COUNT(*) AS total FROM events "
+                "WHERE event_type IN ('AGENT_OPERATION', 'AGENT_RUN_RECEIPT') GROUP BY event_type"
+            ).fetchall()
+            approvals = db.execute(
+                "SELECT json_extract(payload_json, '$.approval') AS approval, COUNT(*) AS total "
+                "FROM events WHERE event_type = 'AGENT_OPERATION' GROUP BY approval"
+            ).fetchall()
+            outcomes = db.execute(
+                "SELECT json_extract(payload_json, '$.status') AS status, COUNT(*) AS total "
+                "FROM events WHERE event_type = 'AGENT_OPERATION' GROUP BY status"
+            ).fetchall()
+            latest = db.execute(
+                "SELECT occurred_at, event_hash FROM events WHERE event_type = 'AGENT_OPERATION' "
+                "ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+        verification = self.verify()
+        return {
+            "mode": "LOCAL_ONLY",
+            "registry_integrity": verification,
+            "operation_count": sum(int(row['total']) for row in counts if row['event_type'] == 'AGENT_OPERATION'),
+            "run_count": sum(int(row['total']) for row in counts if row['event_type'] == 'AGENT_RUN_RECEIPT'),
+            "approval_counts": {str(row['approval']): int(row['total']) for row in approvals},
+            "outcome_counts": {str(row['status']): int(row['total']) for row in outcomes},
+            "latest_operation": dict(latest) if latest else None,
+            "evaluation_status": "NOT_PERSISTED",
+            "model_status": "NOT_PROBED",
+        }
+
     def summary(self) -> dict[str, Any]:
         with self.connect() as db:
             event_count=db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
