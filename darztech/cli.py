@@ -38,6 +38,10 @@ def main():
                               help="Select a model using the latest persisted benchmark evidence")
     run_agent.add_argument("--max-steps", type=int, default=6)
     run_agent.add_argument("--model-retries", type=int, default=1, choices=range(0, 3))
+    orchestrate_agent = agent_sub.add_parser("orchestrate", help="Run up to ten local agent tasks sequentially with resource preflight between tasks")
+    orchestrate_agent.add_argument("tasks", nargs="+")
+    orchestrate_agent.add_argument("--model", default="qwen3:8b")
+    orchestrate_agent.add_argument("--max-steps", type=int, default=6)
     ledger_agent = agent_sub.add_parser("ledger", help="Inspect privacy-minimized agent operation receipts")
     ledger_agent.add_argument("--limit", type=int, default=50)
     evaluations_agent = agent_sub.add_parser("evaluations", help="Inspect persisted agent evaluation history")
@@ -180,6 +184,26 @@ def main():
             report["event_hash"] = event["event_hash"]
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "PASS" else 2
+        elif args.agent_command == "orchestrate":
+            from .agent.orchestration import orchestrate_tasks
+            tools = ToolRegistry()
+            tools.register(ToolSpec(
+                name="registry_summary",
+                description="Read the local registry summary. No changes are made.",
+                parameters={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+                handler=registry.summary, requires_approval=False))
+            tools.register(ToolSpec(
+                name="verify_registry",
+                description="Verify local event and evidence integrity. Read-only.",
+                parameters={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+                handler=registry.verify, requires_approval=False))
+            def run_one(task):
+                runtime = AgentRuntime(OllamaModel(model=args.model), tools, registry,
+                                       max_steps=args.max_steps)
+                return runtime.run(task)
+            report = orchestrate_tasks(registry, args.tasks, run_one)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report["status"] == "COMPLETED" else 2
         elif args.agent_command == "run":
             from .agent.preflight import runtime_preflight
             preflight = runtime_preflight(registry)
