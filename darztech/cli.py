@@ -94,6 +94,13 @@ def main():
     ad.add_argument("--valid-from", required=True); ad.add_argument("--expires-at", required=True); ad.add_argument("--declared-by", required=True); ad.add_argument("--delegated-by", default="")
     ar = authority_sub.add_parser("revoke"); ar.add_argument("authority_id"); ar.add_argument("--revoked-by", required=True); ar.add_argument("--reason", required=True)
     authority_sub.add_parser("list"); authority_sub.add_parser("assess")
+    sod_agent = agent_sub.add_parser("sod", help="Assess separation of duties and record conflict declarations")
+    sod_sub = sod_agent.add_subparsers(dest="sod_command", required=True)
+    sc = sod_sub.add_parser("declare-conflict")
+    sc.add_argument("person"); sc.add_argument("related_party"); sc.add_argument("relationship"); sc.add_argument("scope"); sc.add_argument("source_digest"); sc.add_argument("--declared-by", required=True)
+    sa = sod_sub.add_parser("assess")
+    sa.add_argument("policy_id"); sa.add_argument("version", type=int); sa.add_argument("assessment_digest")
+    sod_sub.add_parser("conflicts")
     lifecycle_agent = agent_sub.add_parser("lifecycle", help="Assess evidence, claim, origin, and knowledge lifecycle state")
     lifecycle_agent.add_argument("--stale-after-days", type=int, default=90)
     origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
@@ -308,6 +315,17 @@ def main():
                 result = engine.list_decisions()
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if not isinstance(result, dict) or result.get("status") not in {"HOLD"} else 2
+        elif args.agent_command == "sod":
+            from .agent.separation_duties import SeparationOfDutiesEngine
+            engine = SeparationOfDutiesEngine(registry)
+            if args.sod_command == "declare-conflict":
+                result = engine.declare(args.person, args.related_party, args.relationship, args.scope, args.source_digest, args.declared_by)
+            elif args.sod_command == "conflicts":
+                result = engine.list_declarations()
+            else:
+                result = engine.assess(args.policy_id, args.version, args.assessment_digest)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if isinstance(result, dict) and result.get("status") == "HOLD" else 0
         elif args.agent_command == "authority":
             from .agent.authority_registry import InstitutionalAuthorityRegistry
             engine = InstitutionalAuthorityRegistry(registry)
