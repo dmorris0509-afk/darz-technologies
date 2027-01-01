@@ -102,6 +102,16 @@ Python usage:
 
 No shell, browser, network, filesystem, credential, or remote execution tool is added by this adapter. Model output remains untrusted; the existing allow-list, argument validation, approval gates, step bound, and event receipts remain in force.
 
+## Human approval console
+
+Run an interactive local task:
+
+    python3 -m darztech agent run "Verify the local registry and summarize its status"
+
+The console exposes only three built-in tools: read-only registry summary, read-only registry verification, and a privacy-filtered host-profile capture. The first two are non-mutating. The host-profile capture is protected: the console displays the tool name, purpose, and exact arguments, and executes only after the operator types APPROVE. Approval is per exact call, not a blanket grant for the run. Any other response, missing terminal input, or interrupted prompt denies the call. Denial returns HOLD and is recorded in the run receipt.
+
+The HTTP dashboard is intentionally not given approval endpoints: it has no authentication. Do not expose the local service to other devices or networks.
+
 ## Safety boundary
 
 - Tools are registered by application code; the model cannot add tools.
@@ -116,4 +126,4 @@ No shell, browser, network, filesystem, credential, or remote execution tool is 
 
 ## Current limitations
 
-This slice does not include streaming, semantic/vector retrieval, embeddings, MCP, multi-agent coordination, durable job recovery, cost accounting, a human approval UI, or an external evaluation harness. Retrieval is deterministic lexical overlap, not semantic search. Evaluation checks execution policy and trace shape, not answer quality or factual correctness. The scripted model allows control-loop tests without spending money or sending data to a provider.
+This slice does not include a browser-based approval interface, streaming, semantic/vector retrieval, embeddings, MCP, multi-agent coordination, durable job recovery, cost accounting, a human approval UI, or an external evaluation harness. Retrieval is deterministic lexical overlap, not semantic search. Evaluation checks execution policy and trace shape, not answer quality or factual correctness. The scripted model allows control-loop tests without spending money or sending data to a provider.

@@ -53,6 +53,41 @@ class AgentRuntimeTests(unittest.TestCase):
         result = AgentRuntime(model, self.tools).run("Call echo")
         self.assertEqual(result["status"], "HOLD")
 
+
+    def test_interactive_approval_callback_can_approve_exact_call(self):
+        model = ScriptedModel([
+            {"tool_call": {"name": "publish", "arguments": {"text": "approved text"}}},
+            {"content": "Finished.", "stop": True},
+        ])
+        reviewed = []
+        def approve(spec, arguments):
+            reviewed.append((spec.name, arguments.copy()))
+            return True
+        result = AgentRuntime(model, self.tools).run("Publish", approval_handler=approve)
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertEqual(reviewed, [("publish", {"text": "approved text"})])
+        self.assertEqual(result["receipts"][0]["status"], "EXECUTED")
+
+    def test_interactive_approval_callback_denial_holds(self):
+        model = ScriptedModel([{"tool_call": {"name": "publish", "arguments": {"text": "no"}}}])
+        result = AgentRuntime(model, self.tools).run("Publish", approval_handler=lambda spec, args: False)
+        self.assertEqual(result["status"], "HOLD")
+        self.assertEqual(result["receipts"][0]["status"], "DENIED")
+
+    def test_approval_callback_is_asked_for_each_protected_call(self):
+        model = ScriptedModel([
+            {"tool_call": {"name": "publish", "arguments": {"text": "one"}}},
+            {"tool_call": {"name": "publish", "arguments": {"text": "two"}}},
+            {"content": "Finished.", "stop": True},
+        ])
+        approvals = []
+        def approve(spec, arguments):
+            approvals.append(arguments["text"])
+            return True
+        result = AgentRuntime(model, self.tools).run("Publish twice", approval_handler=approve)
+        self.assertEqual(result["status"], "COMPLETED")
+        self.assertEqual(approvals, ["one", "two"])
+
     def test_step_limit_is_bounded(self):
         model = ScriptedModel([{"tool_call": {"name": "echo", "arguments": {"text": "x"}}}] * 4)
         result = AgentRuntime(model, self.tools, max_steps=2).run("Loop")

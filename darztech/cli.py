@@ -1,6 +1,7 @@
 import argparse, json, platform
 from . import __version__
 from .agent.memory import MemoryStore
+from .agent import AgentRuntime, OllamaModel, ToolRegistry, ToolSpec
 from .server import serve
 from .store import Registry
 
@@ -27,6 +28,12 @@ def main():
     search = memory_sub.add_parser("search", help="Retrieve local memory notes by keyword overlap")
     search.add_argument("query")
     search.add_argument("--limit", type=int, default=5)
+    agent = sub.add_parser("agent", help="Run a local agent with human approval gates")
+    agent_sub = agent.add_subparsers(dest="agent_command", required=True)
+    run_agent = agent_sub.add_parser("run", help="Run a task with local Ollama and review protected actions")
+    run_agent.add_argument("task")
+    run_agent.add_argument("--model", default="qwen3:8b")
+    run_agent.add_argument("--max-steps", type=int, default=6)
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -49,6 +56,51 @@ def main():
         print(json.dumps({"version": __version__, "python": platform.python_version(),
                           "registry_path": str(registry.db_path), "registry_exists": registry.db_path.exists(),
                           "verification": registry.verify()}, indent=2))
+    elif args.command == "agent":
+        if args.agent_command == "run":
+            tools = ToolRegistry()
+            tools.register(ToolSpec(
+                name="registry_summary",
+                description="Read the local registry summary. No changes are made.",
+                parameters={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+                handler=registry.summary,
+                requires_approval=False,
+            ))
+            tools.register(ToolSpec(
+                name="verify_registry",
+                description="Verify local event and evidence integrity. Read-only.",
+                parameters={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+                handler=registry.verify,
+                requires_approval=False,
+            ))
+            tools.register(ToolSpec(
+                name="capture_host_profile",
+                description="Capture a privacy-filtered host profile into the local evidence registry.",
+                parameters={"type": "object", "properties": {}, "required": [], "additionalProperties": False},
+                handler=registry.capture_host_profile,
+                requires_approval=True,
+            ))
+
+            def review(spec, arguments):
+                print("\n" + "=" * 68)
+                print("PROTECTED ACTION — HUMAN REVIEW REQUIRED")
+                print("Tool:", spec.name)
+                print("Purpose:", spec.description)
+                print("Exact arguments:", json.dumps(arguments, indent=2, ensure_ascii=False))
+                print("This action may write to your local registry.")
+                try:
+                    answer = input("Type APPROVE to execute this exact call; anything else denies: ")
+                except (EOFError, KeyboardInterrupt):
+                    print("Approval unavailable; action denied.")
+                    return False
+                approved = answer.strip() == "APPROVE"
+                print("Decision:", "APPROVED" if approved else "DENIED")
+                return approved
+
+            runtime = AgentRuntime(OllamaModel(model=args.model), tools, registry, max_steps=args.max_steps)
+            result = runtime.run(args.task, approval_handler=review)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0 if result["status"] == "COMPLETED" else 2
     elif args.command == "memory":
         store = MemoryStore(registry)
         if args.memory_command == "add":

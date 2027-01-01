@@ -38,6 +38,9 @@ class ToolRegistry:
             raise ValueError("tool parameters must use an object schema")
         self._tools[spec.name] = spec
 
+    def get(self, name: str) -> ToolSpec | None:
+        return self._tools.get(name)
+
     def schemas(self) -> list[dict[str, Any]]:
         return [self._tools[name].public_schema() for name in sorted(self._tools)]
 
@@ -91,7 +94,8 @@ class AgentRuntime:
         self.model, self.tools, self.registry = model, tools, registry
         self.max_steps, self.memory, self.memory_limit = max_steps, memory, memory_limit
 
-    def run(self, task: str, approved_tools: set[str] | None = None) -> dict[str, Any]:
+    def run(self, task: str, approved_tools: set[str] | None = None,
+            approval_handler: Callable[[ToolSpec, dict[str, Any]], bool] | None = None) -> dict[str, Any]:
         if not isinstance(task, str) or not task.strip():
             raise ValueError("task must be a non-empty string")
         run_id = str(uuid.uuid4())
@@ -132,8 +136,15 @@ class AgentRuntime:
                 return self._finish(run_id, "HOLD", "malformed tool call",
                                     step, receipts, retrieved, traces)
             name, arguments = call["name"], call.get("arguments", {})
+            spec = self.tools.get(name)
+            call_approved = name in approved
+            if spec is not None and spec.requires_approval and not call_approved and approval_handler is not None:
+                try:
+                    call_approved = approval_handler(spec, arguments) is True
+                except (EOFError, KeyboardInterrupt):
+                    call_approved = False
             try:
-                result = self.tools.invoke(name, arguments, approved)
+                result = self.tools.invoke(name, arguments, approved | ({name} if call_approved else set()))
                 receipt = {"step": step, "tool": name, "status": "EXECUTED", "result": result}
             except (PermissionError, ValueError, TypeError) as exc:
                 receipt = {"step": step, "tool": name, "status": "DENIED", "reason": str(exc)}
