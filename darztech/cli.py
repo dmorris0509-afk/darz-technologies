@@ -53,6 +53,8 @@ def main():
     supervisor_agent = agent_sub.add_parser("supervise", help="Inspect agent governance, reliability, and benchmark trends")
     agent_sub.add_parser("recover", help="Build a non-executing recovery plan from local evidence")
     agent_sub.add_parser("assurance", help="Run one bounded local assurance cycle")
+    incidents_agent = agent_sub.add_parser("incidents", help="Correlate persisted assurance and failure evidence")
+    incidents_agent.add_argument("--limit", type=int, default=5000)
     schedule_agent = agent_sub.add_parser("schedule", help="Run periodic local assurance checks in the foreground")
     schedule_agent.add_argument("--interval-seconds", type=int, default=3600)
     schedule_agent.add_argument("--cycles", type=int, default=None,
@@ -96,6 +98,11 @@ def main():
             plan = recover_and_record(registry)
             print(json.dumps(plan, indent=2, ensure_ascii=False))
             return 2 if plan["status"] == "HOLD" else 0
+        elif args.agent_command == "incidents":
+            from .agent.incidents import incidents_and_record
+            report = incidents_and_record(registry, args.limit)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 2 if report["status"] == "HOLD" else 0
         elif args.agent_command == "assurance":
             from .agent.scheduler import run_assurance_cycle
             report = run_assurance_cycle(registry)

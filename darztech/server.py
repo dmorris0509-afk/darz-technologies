@@ -38,6 +38,10 @@ def make_handler(registry: Registry):
                           if item.get("event_type") == "AGENT_RECOVERY_PLAN"]
                 latest = events[-1] if events else None
                 return self.send_json(200, {"latest_plan": latest})
+            if path=="/api/agent/incidents":
+                events = [item for item in registry.supervisor_events(limit=5000)
+                          if item.get("event_type") == "AGENT_INCIDENT_REPORT"]
+                return self.send_json(200, {"latest_report": events[-1] if events else None})
 
             if path=="/api/verify":
                 result=registry.verify()
