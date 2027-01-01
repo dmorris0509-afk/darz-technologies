@@ -88,6 +88,12 @@ def main():
     gd.add_argument("decision", choices=["APPROVE", "REJECT", "ESCALATE", "EXCEPTION_REQUESTED"])
     gd.add_argument("--approver", required=True); gd.add_argument("--approver-role", required=True); gd.add_argument("--note", required=True)
     governance_sub.add_parser("decisions", help="List human decision receipts")
+    authority_agent = agent_sub.add_parser("authority", help="Manage institutional authority records")
+    authority_sub = authority_agent.add_subparsers(dest="authority_command", required=True)
+    ad = authority_sub.add_parser("declare"); ad.add_argument("person"); ad.add_argument("role"); ad.add_argument("scope"); ad.add_argument("source_digest")
+    ad.add_argument("--valid-from", required=True); ad.add_argument("--expires-at", required=True); ad.add_argument("--declared-by", required=True); ad.add_argument("--delegated-by", default="")
+    ar = authority_sub.add_parser("revoke"); ar.add_argument("authority_id"); ar.add_argument("--revoked-by", required=True); ar.add_argument("--reason", required=True)
+    authority_sub.add_parser("list"); authority_sub.add_parser("assess")
     lifecycle_agent = agent_sub.add_parser("lifecycle", help="Assess evidence, claim, origin, and knowledge lifecycle state")
     lifecycle_agent.add_argument("--stale-after-days", type=int, default=90)
     origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
@@ -302,6 +308,19 @@ def main():
                 result = engine.list_decisions()
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if not isinstance(result, dict) or result.get("status") not in {"HOLD"} else 2
+        elif args.agent_command == "authority":
+            from .agent.authority_registry import InstitutionalAuthorityRegistry
+            engine = InstitutionalAuthorityRegistry(registry)
+            if args.authority_command == "declare":
+                result = engine.declare(args.person, args.role, args.scope, args.source_digest, args.valid_from, args.expires_at, args.declared_by, args.delegated_by)
+            elif args.authority_command == "revoke":
+                result = engine.revoke(args.authority_id, args.revoked_by, args.reason)
+            elif args.authority_command == "list":
+                result = engine.list_records()
+            else:
+                result = engine.assess()
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if isinstance(result, dict) and result.get("status") == "HOLD" else 0
         elif args.agent_command == "lifecycle":
             from .agent.evidence_lifecycle import EvidenceLifecycleEngine
             result = EvidenceLifecycleEngine(registry).assess(args.stale_after_days)
