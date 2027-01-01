@@ -181,6 +181,12 @@ def main():
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "PASS" else 2
         elif args.agent_command == "run":
+            from .agent.preflight import runtime_preflight
+            preflight = runtime_preflight(registry)
+            if not preflight["allowed"]:
+                print(json.dumps({"status": "HOLD", "reason": "runtime resource preflight blocked execution",
+                                  "preflight": preflight}, indent=2, ensure_ascii=False))
+                return 2
             tools = ToolRegistry()
             tools.register(ToolSpec(
                 name="registry_summary",

@@ -44,6 +44,8 @@ class ServerTests(unittest.TestCase):
                     self.assertIsNone(json.load(response)["latest_assessment"])
                 with urlopen(base+"/api/agent/capacity") as response:
                     self.assertIsNone(json.load(response)["latest_snapshot"])
+                with urlopen(base+"/api/agent/preflight") as response:
+                    self.assertIsNone(json.load(response)["latest_preflight"])
                 with urlopen(base+"/api/agent/resource-guard") as response:
                     self.assertIsNone(json.load(response)["latest_guard"])
                 registry.append_event("AGENT_RESOURCE_GUARD", {
