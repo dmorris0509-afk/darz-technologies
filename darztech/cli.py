@@ -47,6 +47,9 @@ def main():
                                   help="Assignment in ID:ROLE:TASK form; dependencies follow earlier assignments")
     coordinate_agent.add_argument("--model", default="llama3.2:3b")
     coordinate_agent.add_argument("--max-steps", type=int, default=6)
+    consensus_agent = agent_sub.add_parser("consensus", help="Assess structured multi-agent claims against local run evidence")
+    consensus_agent.add_argument("--finding", action="append", required=True,
+                                 help="JSON object containing agent_id, run_id, run_event_hash, role, status, proposition, stance, evidence_refs")
     ledger_agent = agent_sub.add_parser("ledger", help="Inspect privacy-minimized agent operation receipts")
     ledger_agent.add_argument("--limit", type=int, default=50)
     evaluations_agent = agent_sub.add_parser("evaluations", help="Inspect persisted agent evaluation history")
@@ -189,6 +192,12 @@ def main():
             report["event_hash"] = event["event_hash"]
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "PASS" else 2
+        elif args.agent_command == "consensus":
+            from .agent.consensus import assess_consensus
+            findings = [json.loads(value) for value in args.finding]
+            report = assess_consensus(registry, findings)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report["status"] == "CORROBORATION_RECORDED" else 2
         elif args.agent_command == "coordinate":
             from .agent.coordination import coordinate_agents
             assignments = []
