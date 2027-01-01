@@ -107,6 +107,13 @@ def main():
     cc.add_argument("charter_id"); cc.add_argument("version", type=int); cc.add_argument("title"); cc.add_argument("source_digest")
     cc.add_argument("--principle", action="append", required=True); cc.add_argument("--permitted-category", action="append", required=True)
     cc.add_argument("--required-policy", action="append", default=[]); cc.add_argument("--authored-by", required=True)
+    cp = constitutional_sub.add_parser("propose", help="Submit a proposed charter amendment for human review")
+    cp.add_argument("charter_id"); cp.add_argument("base_version", type=int); cp.add_argument("title"); cp.add_argument("source_digest")
+    cp.add_argument("--principle", action="append", required=True); cp.add_argument("--permitted-category", action="append", required=True)
+    cp.add_argument("--required-policy", action="append", default=[]); cp.add_argument("--proposed-by", required=True); cp.add_argument("--reason", required=True)
+    cr = constitutional_sub.add_parser("review", help="Approve or reject a pending amendment; approval creates a new immutable charter version")
+    cr.add_argument("proposal_id"); cr.add_argument("decision", choices=["APPROVE", "REJECT"]); cr.add_argument("--reviewer", required=True); cr.add_argument("--note", required=True)
+    constitutional_sub.add_parser("proposals", help="List amendment proposals and human review outcomes")
     constitutional_sub.add_parser("list", help="List constitutional charter metadata")
     constitutional_sub.add_parser("verify", help="Verify charter records against hash-linked events")
     constitutional_sub.add_parser("assess", help="Assess policy hierarchy and governance coverage against the latest charter")
@@ -339,6 +346,14 @@ def main():
             if args.constitutional_command == "register":
                 result = engine.register(args.charter_id, args.version, args.title, args.principle,
                     args.permitted_category, args.required_policy, args.source_digest, args.authored_by)
+            elif args.constitutional_command == "propose":
+                result = engine.propose_amendment(args.charter_id, args.base_version, args.title,
+                    args.principle, args.permitted_category, args.required_policy, args.source_digest,
+                    args.proposed_by, args.reason)
+            elif args.constitutional_command == "review":
+                result = engine.review_amendment(args.proposal_id, args.decision, args.reviewer, args.note)
+            elif args.constitutional_command == "proposals":
+                result = engine.list_amendments()
             elif args.constitutional_command == "list":
                 result = engine.list_charters()
             elif args.constitutional_command == "verify":

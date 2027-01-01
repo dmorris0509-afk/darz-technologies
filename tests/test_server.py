@@ -36,6 +36,7 @@ class ServerTests(unittest.TestCase):
                     self.assertIn("NO_CONSTITUTIONAL_CHARTER_REGISTERED", constitutional["assessment"]["issues"])
                     self.assertFalse(constitutional["content_exposed"])
                     self.assertEqual(constitutional["charters"], [])
+                    self.assertEqual(constitutional["amendments"], [])
                 with urlopen(base+"/monitor.html") as response:
                     self.assertIn(b"CONSTITUTIONAL CONTROL PLANE", response.read())
                 with urlopen(base+"/api/agent/knowledge") as response:
