@@ -30,6 +30,14 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(overview["evaluation_total"],0)
                 with urlopen(base+"/api/agent/operations") as response:
                     self.assertEqual(json.load(response)["operations"],[])
+                with urlopen(base+"/api/agent/audit-ledger") as response:
+                    ledger=json.load(response)
+                    self.assertEqual(ledger["status"], "PASS")
+                    self.assertFalse(ledger["content_exposed"])
+                    self.assertFalse(ledger["execution_authorized"])
+                    self.assertEqual(ledger["counts"]["charters"], 0)
+                with urlopen(base+"/monitor.html") as response:
+                    self.assertIn(b"GOVERNANCE AUDIT LEDGER", response.read())
                 with urlopen(base+"/api/agent/constitutional") as response:
                     constitutional=json.load(response)
                     self.assertEqual(constitutional["assessment"]["status"], "HOLD")

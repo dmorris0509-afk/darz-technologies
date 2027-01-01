@@ -26,6 +26,15 @@ def make_handler(registry: Registry):
             if path=="/api/summary": return self.send_json(200,registry.summary())
             if path=="/api/events": return self.send_json(200,{"events":registry.events()})
             if path=="/api/agent/overview": return self.send_json(200,registry.agent_overview())
+            if path=="/api/agent/audit-ledger":
+                try:
+                    from .agent.constitutional_audit_ledger import ConstitutionalAuditLedger
+                    report = ConstitutionalAuditLedger(registry).assess(record_event=False)
+                    report.pop("entries", None)
+                    return self.send_json(200, report | {"content_exposed": False})
+                except Exception:
+                    return self.send_json(200, {"status": "HOLD", "issues": ["ASSESSMENT_UNAVAILABLE"],
+                        "content_exposed": False, "execution_authorized": False})
             if path=="/api/agent/constitutional":
                 try:
                     from .agent.constitutional_governance import ConstitutionalGovernanceEngine
