@@ -71,6 +71,20 @@ def main():
     decision_agent.add_argument("question")
     decision_agent.add_argument("--required-topic", action="append", default=[])
     decision_agent.add_argument("--limit", type=int, default=100)
+    governance_agent = agent_sub.add_parser("governance", help="Register institutional policies and record human decision receipts")
+    governance_sub = governance_agent.add_subparsers(dest="governance_command", required=True)
+    gp = governance_sub.add_parser("register", help="Register an immutable operator-authored policy version")
+    gp.add_argument("policy_id"); gp.add_argument("category"); gp.add_argument("source_digest")
+    gp.add_argument("--required-role", action="append", required=True)
+    gp.add_argument("--required-topic", action="append", required=True)
+    gp.add_argument("--authored-by", required=True); gp.add_argument("--policy-text", required=True)
+    gp.add_argument("--version", type=int, default=1)
+    governance_sub.add_parser("policies", help="List registered policy metadata")
+    gd = governance_sub.add_parser("record", help="Record a human decision against a policy version")
+    gd.add_argument("policy_id"); gd.add_argument("version", type=int); gd.add_argument("assessment_digest")
+    gd.add_argument("decision", choices=["APPROVE", "REJECT", "ESCALATE", "EXCEPTION_REQUESTED"])
+    gd.add_argument("--approver", required=True); gd.add_argument("--approver-role", required=True); gd.add_argument("--note", required=True)
+    governance_sub.add_parser("decisions", help="List human decision receipts")
     lifecycle_agent = agent_sub.add_parser("lifecycle", help="Assess evidence, claim, origin, and knowledge lifecycle state")
     lifecycle_agent.add_argument("--stale-after-days", type=int, default=90)
     origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
@@ -266,6 +280,21 @@ def main():
             report = DecisionAssuranceEngine(registry).assess(args.question, args.required_topic, args.limit)
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 2 if report["status"] != "READY_FOR_HUMAN_REVIEW" else 0
+        elif args.agent_command == "governance":
+            from .agent.governance_control import GovernanceControlPlane
+            engine = GovernanceControlPlane(registry)
+            if args.governance_command == "register":
+                result = engine.register_policy(args.policy_id, args.category, args.required_role,
+                    args.required_topic, args.source_digest, args.authored_by, args.policy_text, args.version)
+            elif args.governance_command == "policies":
+                result = engine.list_policies()
+            elif args.governance_command == "record":
+                result = engine.record_decision(args.policy_id, args.version, args.assessment_digest,
+                    args.decision, args.approver, args.approver_role, args.note)
+            else:
+                result = engine.list_decisions()
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
         elif args.agent_command == "lifecycle":
             from .agent.evidence_lifecycle import EvidenceLifecycleEngine
             result = EvidenceLifecycleEngine(registry).assess(args.stale_after_days)
