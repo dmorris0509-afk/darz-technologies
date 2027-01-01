@@ -50,6 +50,19 @@ def main():
     consensus_agent = agent_sub.add_parser("consensus", help="Assess structured multi-agent claims against local run evidence")
     consensus_agent.add_argument("--finding", action="append", required=True,
                                  help="JSON object containing agent_id, run_id, run_event_hash, role, status, proposition, stance, evidence_refs")
+    knowledge_agent = agent_sub.add_parser("knowledge", help="Propose, review, and inspect evidence-gated local knowledge")
+    knowledge_sub = knowledge_agent.add_subparsers(dest="knowledge_command", required=True)
+    propose_knowledge = knowledge_sub.add_parser("propose", help="Propose knowledge with local event provenance")
+    propose_knowledge.add_argument("content")
+    propose_knowledge.add_argument("--source-ref", action="append", required=True)
+    propose_knowledge.add_argument("--tag", action="append", default=[])
+    review_knowledge = knowledge_sub.add_parser("review", help="Promote or reject a knowledge proposal")
+    review_knowledge.add_argument("knowledge_id")
+    review_knowledge.add_argument("--decision", choices=["PROMOTE", "REJECT"], required=True)
+    review_knowledge.add_argument("--reviewer", required=True)
+    review_knowledge.add_argument("--note", required=True)
+    list_knowledge = knowledge_sub.add_parser("list", help="List local knowledge proposal metadata")
+    list_knowledge.add_argument("--limit", type=int, default=50)
     ledger_agent = agent_sub.add_parser("ledger", help="Inspect privacy-minimized agent operation receipts")
     ledger_agent.add_argument("--limit", type=int, default=50)
     evaluations_agent = agent_sub.add_parser("evaluations", help="Inspect persisted agent evaluation history")
@@ -192,6 +205,17 @@ def main():
             report["event_hash"] = event["event_hash"]
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "PASS" else 2
+        elif args.agent_command == "knowledge":
+            from .agent.knowledge import KnowledgeEngine
+            engine = KnowledgeEngine(registry)
+            if args.knowledge_command == "propose":
+                result = engine.propose(args.content, args.source_ref, args.tag)
+            elif args.knowledge_command == "review":
+                result = engine.review(args.knowledge_id, args.decision, args.reviewer, args.note)
+            else:
+                result = engine.list(args.limit)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
         elif args.agent_command == "consensus":
             from .agent.consensus import assess_consensus
             findings = [json.loads(value) for value in args.finding]
