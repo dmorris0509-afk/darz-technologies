@@ -34,6 +34,23 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(json.load(response)["evaluations"],[])
                 with urlopen(base+"/api/agent/failures") as response:
                     self.assertEqual(json.load(response)["failures"],[])
+                with urlopen(base+"/api/agent/recovery") as response:
+                    self.assertIsNone(json.load(response)["latest_plan"])
+                registry.append_event("AGENT_RECOVERY_PLAN", {
+                    "version": "0.4", "status": "PLAN_READY", "mode": "PLAN_ONLY",
+                    "digest": "b" * 64, "failure_records": 1, "action_count": 1,
+                    "hold_actions": 0,
+                    "actions": [{"category": "MODEL_TRANSPORT_ERROR",
+                                 "action_type": "SAFE_DIAGNOSTIC",
+                                 "recommendation": "Check local service reachability."}],
+                    "safety": {"mutations_performed": 0, "protected_actions_replayed": 0,
+                               "automatic_repairs": 0, "human_approval_required_for_repairs": True},
+                })
+                with urlopen(base+"/api/agent/recovery") as response:
+                    plan = json.load(response)["latest_plan"]
+                    self.assertEqual(plan["payload"]["actions"][0]["action_type"], "SAFE_DIAGNOSTIC")
+                with urlopen(base+"/monitor.html") as response:
+                    self.assertIn(b"Latest recovery plan", response.read())
                 registry.record_agent_evaluation(run_id="test-run", status="PASS",
                     checks_passed=4, checks_total=4, evaluation_digest="a"*64)
                 with urlopen(base+"/api/agent/evaluations") as response:

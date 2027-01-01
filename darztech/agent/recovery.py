@@ -87,6 +87,8 @@ def recover_and_record(registry: Any) -> dict[str, Any]:
         "failure_records": plan["failure_records"],
         "action_count": len(plan["actions"]),
         "hold_actions": sum(a["action_type"] == "HOLD" for a in plan["actions"]),
+        "actions": plan["actions"],
+        "safety": plan["safety"],
     })
     plan["event_hash"] = event["event_hash"]
     return plan
