@@ -50,6 +50,7 @@ def main():
     benchmark_agent.add_argument("--timeout", type=float, default=120.0)
     route_agent = agent_sub.add_parser("route", help="Select a local model using persisted benchmark evidence")
     route_agent.add_argument("--task-type", choices=["fast_response", "tool_call", "structured_json"], required=True)
+    supervisor_agent = agent_sub.add_parser("supervise", help="Inspect agent governance, reliability, and benchmark trends")
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -79,6 +80,11 @@ def main():
             print(json.dumps(registry.agent_evaluations(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "failures":
             print(json.dumps(registry.agent_failures(args.limit), indent=2, ensure_ascii=False))
+        elif args.agent_command == "supervise":
+            from .agent.supervisor import supervise_and_record
+            report = supervise_and_record(registry)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 2 if report["status"] == "HOLD" else 0
         elif args.agent_command == "route":
             from .agent.routing import route_and_record
             decision = route_and_record(registry, args.task_type)

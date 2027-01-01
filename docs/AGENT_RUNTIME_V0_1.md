@@ -200,3 +200,15 @@ python3 -m darztech agent run --routing-profile tool_call "Your task"
 ```
 
 A routed run records an `AGENT_MODEL_ROUTE` event before starting the runtime and includes model-selection metadata in its run result. If evidence is missing or the latest case failed, the command returns HOLD without starting the agent. The routing profile selects a model only; the runtime retains its existing step limit, bounded retry behavior, explicit tool allow-list, argument validation, and per-call human approval handler. Routing does not grant permission to execute any tool.
+
+## Agent Intelligence Supervisor Ω∞ v0.3
+
+Run a deterministic supervisory snapshot:
+
+```bash
+python3 -m darztech agent supervise
+```
+
+The supervisor inspects up to the latest 5,000 registry events and reports run outcomes, persisted evaluation results, failure records, operation/approval states, benchmark and regression-suite status, and per-model benchmark changes when two comparable case records exist. It raises `HOLD` for registry-integrity failure or an executed operation whose recorded approval state is inconsistent with the runtime's allowed states; historical failed evaluations, non-completed runs, or a benchmark PASS-to-FAIL change raise `WARN`. Latency increases are informational only. Each snapshot is recorded as a hash-linked `AGENT_SUPERVISOR_REPORT` event.
+
+The supervisor is observational: it does not change model routing, approve tools, retry failed actions, or automatically modify policy. It does not estimate token usage, memory/VRAM, semantic quality, factuality, or broad intelligence because those measurements are not currently captured by this runtime.

@@ -138,6 +138,16 @@ class Registry:
             item=dict(row); item["payload"]=json.loads(item.pop("payload_json")); result.append(item)
         return result
 
+    def supervisor_events(self, limit: int = 5000) -> list[dict[str, Any]]:
+        """Return bounded event history for deterministic supervisory analysis."""
+        limit = max(1, min(int(limit), 5000))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, event_type, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events ORDER BY seq DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in reversed(rows)]
+
     def record_agent_operation(self, *, run_id: str, step: int, tool: str,
                                status: str, approval: str, argument_digest: str | None,
                                result_digest: str | None, failure_code: str | None = None) -> dict[str, Any]:
