@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import uuid
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 
-from ..store import Registry
+from ..store import Registry, canonical
 from .memory import MemoryStore
 
 
@@ -78,7 +80,7 @@ class ScriptedModel:
 
 
 class AgentRuntime:
-    """Bounded tool loop with explicit approvals, optional memory, and durable receipts."""
+    """Bounded tool loop with explicit approvals, optional memory, and hashed traces."""
     def __init__(self, model: Model, tools: ToolRegistry, registry: Registry | None = None,
                  max_steps: int = 6, memory: MemoryStore | None = None,
                  memory_limit: int = 5) -> None:
@@ -92,6 +94,7 @@ class AgentRuntime:
     def run(self, task: str, approved_tools: set[str] | None = None) -> dict[str, Any]:
         if not isinstance(task, str) or not task.strip():
             raise ValueError("task must be a non-empty string")
+        run_id = str(uuid.uuid4())
         approved = set(approved_tools or ())
         messages: list[dict[str, Any]] = []
         retrieved = self.memory.retrieve(task, self.memory_limit) if self.memory else []
@@ -105,38 +108,63 @@ class AgentRuntime:
                 "Check current evidence before relying on factual claims.\n\n" + memory_context})
         messages.append({"role": "user", "content": task})
         receipts: list[dict[str, Any]] = []
+        traces: list[dict[str, Any]] = []
         for step in range(1, self.max_steps + 1):
             response = self.model.complete(messages, self.tools.schemas())
+            response_digest = hashlib.sha256(canonical(response).encode("utf-8")).hexdigest()
+            call = response.get("tool_call") if isinstance(response, dict) else None
+            trace = {"run_id": run_id, "step": step, "response_digest": response_digest,
+                     "decision": "FINAL" if call is None else "TOOL_CALL",
+                     "tool": call.get("name") if isinstance(call, dict) else None}
             if not isinstance(response, dict):
-                return self._finish("HOLD", "model response was not an object", step, receipts, retrieved)
-            call = response.get("tool_call")
+                trace["decision"] = "INVALID_RESPONSE"
+                traces.append(trace)
+                return self._finish(run_id, "HOLD", "model response was not an object",
+                                    step, receipts, retrieved, traces)
             if call is None:
+                traces.append(trace)
                 outcome = "COMPLETED" if response.get("stop", True) else "HOLD"
-                return self._finish(outcome, str(response.get("content", "")), step, receipts, retrieved)
+                return self._finish(run_id, outcome, str(response.get("content", "")),
+                                    step, receipts, retrieved, traces)
             if not isinstance(call, dict) or not isinstance(call.get("name"), str):
-                return self._finish("HOLD", "malformed tool call", step, receipts, retrieved)
+                trace["decision"] = "MALFORMED_TOOL_CALL"
+                traces.append(trace)
+                return self._finish(run_id, "HOLD", "malformed tool call",
+                                    step, receipts, retrieved, traces)
             name, arguments = call["name"], call.get("arguments", {})
             try:
                 result = self.tools.invoke(name, arguments, approved)
                 receipt = {"step": step, "tool": name, "status": "EXECUTED", "result": result}
             except (PermissionError, ValueError, TypeError) as exc:
                 receipt = {"step": step, "tool": name, "status": "DENIED", "reason": str(exc)}
+                trace["decision"] = "TOOL_DENIED"
+                trace["tool_status"] = "DENIED"
+                traces.append(trace)
                 receipts.append(receipt)
-                return self._finish("HOLD", str(exc), step, receipts, retrieved)
+                return self._finish(run_id, "HOLD", str(exc), step, receipts, retrieved, traces)
+            trace["tool_status"] = "EXECUTED"
+            traces.append(trace)
             receipts.append(receipt)
             messages.append({"role": "assistant", "tool_call": call})
             messages.append({"role": "tool", "name": name, "content": result})
-        return self._finish("HOLD", "maximum agent steps reached", self.max_steps, receipts, retrieved)
+        return self._finish(run_id, "HOLD", "maximum agent steps reached",
+                            self.max_steps, receipts, retrieved, traces)
 
-    def _finish(self, status: str, reason: str, steps: int,
-                receipts: list[dict[str, Any]], retrieved: list[dict[str, Any]]) -> dict[str, Any]:
-        result = {"status": status, "reason": reason, "steps": steps, "receipts": receipts,
+    def _finish(self, run_id: str, status: str, reason: str, steps: int,
+                receipts: list[dict[str, Any]], retrieved: list[dict[str, Any]],
+                traces: list[dict[str, Any]]) -> dict[str, Any]:
+        trace_digest = hashlib.sha256(canonical(traces).encode("utf-8")).hexdigest()
+        result = {"run_id": run_id, "status": status, "reason": reason, "steps": steps,
+                  "receipts": receipts, "traces": traces, "trace_digest": trace_digest,
                   "memory_hits": [{"memory_id": item["memory_id"], "content_hash": item["content_hash"],
                                    "score": item["score"]} for item in retrieved]}
         if self.registry is not None:
+            for trace in traces:
+                self.registry.append_event("AGENT_TRACE_STEP", trace)
             event = self.registry.append_event("AGENT_RUN_RECEIPT", {
-                "status": status, "reason": reason, "steps": steps,
+                "run_id": run_id, "status": status, "reason": reason, "steps": steps,
                 "tool_receipts": receipts, "memory_hits": result["memory_hits"],
+                "trace_digest": trace_digest, "trace_steps": len(traces),
                 "execution_permitted": status == "COMPLETED"})
             result["event_hash"] = event["event_hash"]
         return result

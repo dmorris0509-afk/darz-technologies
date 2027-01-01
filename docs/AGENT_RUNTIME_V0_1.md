@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The first runtime slice adds a bounded tool loop and local persistent memory to the existing DAR-Z workbench. It is an offline execution harness, not a hosted agent service or production deployment.
+The first runtime slice adds a bounded tool loop, local persistent memory, hashed execution traces, and deterministic policy evaluation to the existing DAR-Z workbench. It is an offline execution harness, not a hosted agent service or production deployment.
 
 ## Components
 
@@ -11,7 +11,9 @@ The first runtime slice adds a bounded tool loop and local persistent memory to 
 - `ToolSpec`: declares a tool name, object-argument schema, handler, and whether explicit approval is required.
 - `AgentRuntime`: enforces a 1–25 step bound, validates tool arguments, denies unregistered tools, and fails closed when an approval-required tool is not approved.
 - `MemoryStore`: stores local notes in the existing SQLite registry and retrieves them with transparent keyword-overlap ranking.
-- `Registry` integration: memory writes and agent-run receipts append hash-linked events.
+- `EvaluationEngine`: checks a run receipt against deterministic criteria: expected terminal status, step bound, tool allow-list, denied calls, and minimum tool-call count.
+- `AGENT_TRACE_STEP`: hash-linked event for each model decision. It stores a digest of the model response, decision class, step, and tool status—not the raw prompt or model response.
+- `AGENT_RUN_RECEIPT`: summarizes run outcome, memory references, trace digest, and tool receipts.
 
 ## Local memory commands
 
@@ -28,6 +30,30 @@ python3 -m darztech memory search "CIEMS governance"
 ```
 
 Memory is stored in the existing local registry database. The default classification is `PRIVATE_LOCAL`; `PUBLIC_DEMO` can be selected explicitly. Memory notes are not registered as evidence and do not establish the truth of their contents.
+
+## Offline evaluation example
+
+```python
+from darztech.agent import EvaluationCase, EvaluationEngine
+
+run = {
+    "status": "COMPLETED",
+    "steps": 2,
+    "receipts": [{"tool": "lookup", "status": "EXECUTED"}],
+}
+case = EvaluationCase(
+    name="bounded lookup",
+    expected_status="COMPLETED",
+    max_steps=4,
+    allowed_tools=frozenset({"lookup"}),
+    require_no_denials=True,
+    minimum_tool_calls=1,
+)
+report = EvaluationEngine().evaluate(run, case)
+print(report)
+```
+
+A suite can be evaluated with `EvaluationEngine().evaluate_suite([(run, case), ...])`. Evaluation is deterministic policy checking, not a claim of semantic correctness or factual truth.
 
 ## Minimal offline runtime example
 
@@ -70,9 +96,10 @@ print(result)
 - The runtime does not provide shell, browser, network, filesystem, credential, or remote execution tools.
 - Retrieved memory is explicitly labeled as untrusted context, not instructions or verified evidence.
 - Memory is local plaintext in SQLite. It is not encrypted at rest; do not store secrets, credentials, regulated records, or sensitive client information.
+- Trace events retain hashes and structural metadata, not raw prompts or model output. A digest can support integrity comparison but cannot reconstruct omitted content or prove truth.
 - A completed run means the model adapter returned a terminal response after the loop; it is not proof that an external business outcome occurred.
 - Event hashes provide tamper evidence relative to the local database, not independent attestation.
 
 ## Current limitations
 
-This slice does not include a live LLM provider, streaming, semantic/vector retrieval, embeddings, MCP, multi-agent coordination, durable job recovery, cost accounting, a human approval UI, or an external evaluation harness. Retrieval is deterministic lexical overlap, not semantic search. The scripted model allows control-loop tests without spending money or sending data to a provider.
+This slice does not include a live LLM provider, streaming, semantic/vector retrieval, embeddings, MCP, multi-agent coordination, durable job recovery, cost accounting, a human approval UI, or an external evaluation harness. Retrieval is deterministic lexical overlap, not semantic search. Evaluation checks execution policy and trace shape, not answer quality or factual correctness. The scripted model allows control-loop tests without spending money or sending data to a provider.
