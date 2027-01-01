@@ -131,3 +131,14 @@ This slice does not include a browser-based approval interface, streaming, seman
 ## Persistent agent operations ledger
 
 Inspect recent operation receipts with `python3 -m darztech agent ledger --limit 50`. Each hash-linked AGENT_OPERATION event records run ID, step, tool identity, execution status, approval state, argument/result SHA-256 digests, and failure class. These entries do not store raw prompts, tool arguments, or tool results. The separate AGENT_RUN_RECEIPT may still contain tool receipts/results; treat the registry database as private local data.
+
+
+## Persistent evaluation and health history
+
+Every agent run attached to a Registry is evaluated after its run receipt is written. The baseline deterministic policy checks that the run completed, stayed within its configured step bound, and had no denied tool calls. This is execution-policy conformance, not semantic answer grading, factual verification, or a benchmark of model intelligence.
+
+Evaluation history is stored as hash-linked `AGENT_EVALUATION` events. Each event contains the run ID, PASS/FAIL status, check counts, and a SHA-256 digest of the evaluation report; it does not persist raw prompts, tool arguments, or model output. Inspect it with:
+
+    python3 -m darztech agent evaluations --limit 50
+
+The local monitor exposes read-only `/api/agent/evaluations` and aggregate evaluation counts at `/api/agent/overview`. A missing evaluation history is shown as not persisted, never as a pass.

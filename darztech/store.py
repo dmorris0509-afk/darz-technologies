@@ -165,6 +165,32 @@ class Registry:
             ).fetchall()
         return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
 
+    def record_agent_evaluation(self, *, run_id: str, status: str,
+                                checks_passed: int, checks_total: int,
+                                evaluation_digest: str) -> dict[str, Any]:
+        """Persist a privacy-minimized deterministic evaluation result."""
+        if status not in {"PASS", "FAIL"}:
+            raise ValueError("evaluation status must be PASS or FAIL")
+        if not 0 <= int(checks_passed) <= int(checks_total) or int(checks_total) < 1:
+            raise ValueError("invalid evaluation check counts")
+        if len(evaluation_digest) != 64:
+            raise ValueError("evaluation_digest must be a SHA-256 hex digest")
+        return self.append_event("AGENT_EVALUATION", {
+            "run_id": str(run_id), "status": status,
+            "checks_passed": int(checks_passed), "checks_total": int(checks_total),
+            "evaluation_digest": evaluation_digest,
+        })
+
+    def agent_evaluations(self, limit: int = 50) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events WHERE event_type = 'AGENT_EVALUATION' ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
     def agent_overview(self) -> dict[str, Any]:
         """Return aggregate agent governance status without raw task or tool content."""
         with self.connect() as db:
@@ -184,6 +210,14 @@ class Registry:
                 "SELECT occurred_at, event_hash FROM events WHERE event_type = 'AGENT_OPERATION' "
                 "ORDER BY seq DESC LIMIT 1"
             ).fetchone()
+            evaluation_rows = db.execute(
+                "SELECT json_extract(payload_json, '$.status') AS status, COUNT(*) AS total "
+                "FROM events WHERE event_type = 'AGENT_EVALUATION' GROUP BY status"
+            ).fetchall()
+            latest_evaluation = db.execute(
+                "SELECT occurred_at, payload_json FROM events WHERE event_type = 'AGENT_EVALUATION' "
+                "ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
         verification = self.verify()
         return {
             "mode": "LOCAL_ONLY",
@@ -193,7 +227,11 @@ class Registry:
             "approval_counts": {str(row['approval']): int(row['total']) for row in approvals},
             "outcome_counts": {str(row['status']): int(row['total']) for row in outcomes},
             "latest_operation": dict(latest) if latest else None,
-            "evaluation_status": "NOT_PERSISTED",
+            "evaluation_counts": {str(row["status"]): int(row["total"]) for row in evaluation_rows},
+            "evaluation_total": sum(int(row["total"]) for row in evaluation_rows),
+            "latest_evaluation": ({"occurred_at": latest_evaluation["occurred_at"],
+                                   "payload": json.loads(latest_evaluation["payload_json"])} if latest_evaluation else None),
+            "evaluation_status": "RECORDED" if latest_evaluation else "NOT_PERSISTED",
             "model_status": "NOT_PROBED",
         }
 

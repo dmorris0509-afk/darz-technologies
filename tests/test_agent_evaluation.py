@@ -72,6 +72,12 @@ class TraceTests(unittest.TestCase):
             event_types = [event["event_type"] for event in registry.events(10)]
             self.assertIn("AGENT_TRACE_STEP", event_types)
             self.assertIn("AGENT_RUN_RECEIPT", event_types)
+            self.assertIn("AGENT_EVALUATION", event_types)
+            self.assertEqual(result["evaluation"]["status"], "PASS")
+            history = registry.agent_evaluations()
+            self.assertEqual(len(history), 1)
+            self.assertEqual(history[0]["payload"]["status"], "PASS")
+            self.assertEqual(registry.agent_overview()["evaluation_counts"]["PASS"], 1)
 
     def test_denied_tool_is_present_in_trace(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -87,6 +93,8 @@ class TraceTests(unittest.TestCase):
             self.assertEqual(result["status"], "HOLD")
             self.assertEqual(result["traces"][0]["decision"], "TOOL_DENIED")
             self.assertEqual(result["traces"][0]["tool_status"], "DENIED")
+            self.assertEqual(result["evaluation"]["status"], "FAIL")
+            self.assertEqual(registry.agent_evaluations()[0]["payload"]["status"], "FAIL")
             self.assertEqual(registry.verify()["overall"], "PASS")
 
 

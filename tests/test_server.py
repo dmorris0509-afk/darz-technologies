@@ -27,8 +27,18 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(overview["mode"],"LOCAL_ONLY")
                     self.assertEqual(overview["operation_count"],0)
                     self.assertEqual(overview["evaluation_status"],"NOT_PERSISTED")
+                    self.assertEqual(overview["evaluation_total"],0)
                 with urlopen(base+"/api/agent/operations") as response:
                     self.assertEqual(json.load(response)["operations"],[])
+                with urlopen(base+"/api/agent/evaluations") as response:
+                    self.assertEqual(json.load(response)["evaluations"],[])
+                registry.record_agent_evaluation(run_id="test-run", status="PASS",
+                    checks_passed=4, checks_total=4, evaluation_digest="a"*64)
+                with urlopen(base+"/api/agent/evaluations") as response:
+                    history=json.load(response)["evaluations"]
+                    self.assertEqual(history[0]["payload"]["status"],"PASS")
+                with urlopen(base+"/api/agent/overview") as response:
+                    self.assertEqual(json.load(response)["evaluation_status"],"RECORDED")
             finally:
                 server.shutdown(); server.server_close(); thread.join(timeout=2)
 

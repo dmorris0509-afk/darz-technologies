@@ -7,6 +7,7 @@ from typing import Any, Callable, Protocol
 
 from ..store import Registry, canonical
 from .memory import MemoryStore
+from .evaluation import EvaluationCase, EvaluationEngine
 
 
 class Model(Protocol):
@@ -199,4 +200,28 @@ class AgentRuntime:
                 "trace_digest": trace_digest, "trace_steps": len(traces),
                 "execution_permitted": status == "COMPLETED"})
             result["event_hash"] = event["event_hash"]
+            evaluation = EvaluationEngine().evaluate(
+                result,
+                EvaluationCase(
+                    name="runtime baseline governance",
+                    expected_status="COMPLETED",
+                    max_steps=self.max_steps,
+                    require_no_denials=True,
+                ),
+            )
+            evaluation_digest = hashlib.sha256(canonical(evaluation).encode("utf-8")).hexdigest()
+            evaluation_event = self.registry.record_agent_evaluation(
+                run_id=run_id,
+                status=evaluation["status"],
+                checks_passed=evaluation["checks_passed"],
+                checks_total=evaluation["checks_total"],
+                evaluation_digest=evaluation_digest,
+            )
+            result["evaluation"] = {
+                "status": evaluation["status"],
+                "checks_passed": evaluation["checks_passed"],
+                "checks_total": evaluation["checks_total"],
+                "digest": evaluation_digest,
+                "event_hash": evaluation_event["event_hash"],
+            }
         return result

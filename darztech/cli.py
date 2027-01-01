@@ -36,6 +36,8 @@ def main():
     run_agent.add_argument("--max-steps", type=int, default=6)
     ledger_agent = agent_sub.add_parser("ledger", help="Inspect privacy-minimized agent operation receipts")
     ledger_agent.add_argument("--limit", type=int, default=50)
+    evaluations_agent = agent_sub.add_parser("evaluations", help="Inspect persisted agent evaluation history")
+    evaluations_agent.add_argument("--limit", type=int, default=50)
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -61,6 +63,8 @@ def main():
     elif args.command == "agent":
         if args.agent_command == "ledger":
             print(json.dumps(registry.agent_operations(args.limit), indent=2, ensure_ascii=False))
+        elif args.agent_command == "evaluations":
+            print(json.dumps(registry.agent_evaluations(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "run":
             tools = ToolRegistry()
             tools.register(ToolSpec(
