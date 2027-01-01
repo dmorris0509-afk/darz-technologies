@@ -1,7 +1,7 @@
 import unittest
 from tempfile import TemporaryDirectory
 
-from darztech.agent.resource_guard import build_resource_guard_report, resource_guard_and_record
+from darztech.agent.resource_guard import (assess_resource_history, build_resource_guard_report, resource_guard_and_record)
 from darztech.store import Registry
 
 
@@ -43,6 +43,38 @@ class ResourceGuardTests(unittest.TestCase):
         report = build_resource_guard_report(snapshot(), {"overall": "FAIL"})
         self.assertEqual(report["status"], "HOLD")
         self.assertEqual(report["signals"], [])
+
+    def test_three_consecutive_low_samples_are_persistent(self):
+        events = [{"event_type": "AGENT_RESOURCE_GUARD", "event_hash": str(i),
+                   "occurred_at": f"sample-{i}",
+                   "payload": {"memory": {"total_bytes": 16 * 1024**3, "available_bytes": 400 * 1024**2}}}
+                  for i in range(2)]
+        result = assess_resource_history(events, {"total_bytes": 16 * 1024**3, "available_bytes": 400 * 1024**2})
+        self.assertEqual(result["classification"], "PERSISTENT_LOW_MEMORY_SIGNAL")
+        self.assertEqual(result["consecutive_low_samples"], 3)
+
+    def test_healthy_sample_after_low_history_is_recovery_signal(self):
+        events = [{"event_type": "AGENT_RESOURCE_GUARD", "event_hash": str(i),
+                   "occurred_at": f"sample-{i}",
+                   "payload": {"memory": {"total_bytes": 16 * 1024**3, "available_bytes": 400 * 1024**2}}}
+                  for i in range(2)]
+        result = assess_resource_history(events, {"total_bytes": 16 * 1024**3, "available_bytes": 8 * 1024**3})
+        self.assertEqual(result["classification"], "RECOVERED_AFTER_LOW_MEMORY_SIGNAL")
+
+    def test_intermittent_low_samples_do_not_claim_persistence(self):
+        events = [
+            {"event_type": "AGENT_RESOURCE_GUARD", "event_hash": "a",
+             "payload": {"memory": {"total_bytes": 16 * 1024**3, "available_bytes": 400 * 1024**2}}},
+            {"event_type": "AGENT_RESOURCE_GUARD", "event_hash": "b",
+             "payload": {"memory": {"total_bytes": 16 * 1024**3, "available_bytes": 8 * 1024**3}}},
+        ]
+        result = assess_resource_history(events, {"total_bytes": 16 * 1024**3, "available_bytes": 400 * 1024**2})
+        self.assertEqual(result["classification"], "INTERMITTENT_LOW_MEMORY_SIGNAL")
+        self.assertEqual(result["consecutive_low_samples"], 1)
+
+    def test_insufficient_samples_are_not_called_persistent(self):
+        result = assess_resource_history([], {"total_bytes": 16 * 1024**3, "available_bytes": 400 * 1024**2})
+        self.assertEqual(result["classification"], "INSUFFICIENT_OBSERVATIONS")
 
     def test_recording_is_hash_linked_and_observational(self):
         with TemporaryDirectory() as tmp:

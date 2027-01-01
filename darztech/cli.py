@@ -62,7 +62,7 @@ def main():
     workload_agent.add_argument("--models", nargs="+", default=["qwen3:8b", "llama3.2:3b", "gemma3:12b"])
     workload_agent.add_argument("--runs", type=int, default=2)
     workload_agent.add_argument("--timeout", type=float, default=120.0)
-    agent_sub.add_parser("resource-guard", help="Assess local runtime resource safety without intervening")
+    agent_sub.add_parser("resource-guard", help="Assess local runtime resource safety and repeated-sample history")
     schedule_agent = agent_sub.add_parser("schedule", help="Run periodic local assurance checks in the foreground")
     schedule_agent.add_argument("--interval-seconds", type=int, default=3600)
     schedule_agent.add_argument("--cycles", type=int, default=None,
