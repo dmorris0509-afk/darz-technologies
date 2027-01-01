@@ -156,3 +156,10 @@ Failures are recorded as hash-linked `AGENT_FAILURE` events with run ID, step, b
 Run `python3 -m darztech agent regression` to execute seven synthetic policy scenarios covering final responses, allow-listed read-only tool execution, unknown tools, invalid arguments, approval denial, malformed tool calls, and step limits. The suite is deterministic, local-only, and has no external model or network dependency. A compact hash-linked `AGENT_REGRESSION_SUITE` summary is recorded in the local registry. The full report prints case-level outcomes and a SHA-256 digest.
 
 This suite verifies runtime policy behavior only. It does not assess semantic answer quality, factual correctness, model intelligence, or comparative performance between model versions. Those require separately designed model-backed evaluations with controlled prompts and evidence.
+
+
+## Local model evaluation and comparison
+
+Run `python3 -m darztech agent benchmark` to measure the installed `qwen3:8b`, `llama3.2:3b`, and `gemma3:12b` models, or pass explicit model names with `--models`. Each model receives three small synthetic prompts: final-response availability, exact tool-call shape, and structured JSON compliance. Per-case latency and pass/fail are reported. A compact hash-linked `AGENT_MODEL_BENCHMARK` summary is recorded. The command never downloads models and uses the loopback-only Ollama adapter.
+
+Results are narrow behavioral measurements, not factuality, semantic quality, general intelligence, or a universal model ranking. Mean latency is measured for these individual requests on the current Mac and can vary with model warm-up, memory pressure, and runtime state. VRAM/RAM attribution is not reported by this initial version.

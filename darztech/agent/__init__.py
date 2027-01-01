@@ -8,3 +8,4 @@ __all__ = ["AgentRuntime", "EvaluationCase", "EvaluationEngine", "MemoryStore", 
            "ScriptedModel", "ToolRegistry", "ToolSpec"]
 
 from .regression import run_regression_suite
+from .benchmark import benchmark_model, benchmark_models

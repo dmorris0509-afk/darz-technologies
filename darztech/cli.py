@@ -42,6 +42,9 @@ def main():
     failures_agent = agent_sub.add_parser("failures", help="Inspect classified agent failure history")
     failures_agent.add_argument("--limit", type=int, default=50)
     agent_sub.add_parser("regression", help="Run deterministic agent safety regression scenarios")
+    benchmark_agent = agent_sub.add_parser("benchmark", help="Benchmark installed local Ollama models")
+    benchmark_agent.add_argument("--models", nargs="+", default=["qwen3:8b", "llama3.2:3b", "gemma3:12b"])
+    benchmark_agent.add_argument("--timeout", type=float, default=120.0)
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -71,6 +74,22 @@ def main():
             print(json.dumps(registry.agent_evaluations(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "failures":
             print(json.dumps(registry.agent_failures(args.limit), indent=2, ensure_ascii=False))
+        elif args.agent_command == "benchmark":
+            from .agent.benchmark import benchmark_models
+            import hashlib
+            from .store import canonical
+            report = benchmark_models(args.models, timeout=args.timeout)
+            digest = hashlib.sha256(canonical(report).encode("utf-8")).hexdigest()
+            event = registry.append_event("AGENT_MODEL_BENCHMARK", {
+                "suite_version": report["suite_version"], "status": report["status"],
+                "models_tested": report["models_tested"], "digest": digest,
+                "model_summaries": [{"model": item["model"], "status": item["status"],
+                                     "cases_passed": item["cases_passed"], "cases_total": item["cases_total"],
+                                     "mean_latency_ms": item["mean_latency_ms"]} for item in report["results"]]})
+            report["digest"] = digest
+            report["event_hash"] = event["event_hash"]
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report["status"] == "PASS" else 2
         elif args.agent_command == "regression":
             from .agent.regression import run_regression_suite
             report = run_regression_suite()
