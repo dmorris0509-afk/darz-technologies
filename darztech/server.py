@@ -26,6 +26,15 @@ def make_handler(registry: Registry):
             if path=="/api/summary": return self.send_json(200,registry.summary())
             if path=="/api/events": return self.send_json(200,{"events":registry.events()})
             if path=="/api/agent/overview": return self.send_json(200,registry.agent_overview())
+            if path=="/api/governance/reviews":
+                try:
+                    from .agent.governance_review_workspace import GovernanceReviewWorkspace
+                    workspace = GovernanceReviewWorkspace(registry)
+                    return self.send_json(200, workspace.list_packages() | {"review_integrity": workspace.verify_reviews()})
+                except Exception:
+                    return self.send_json(200, {"version": "3.7", "packages": [], "reviews": [],
+                        "review_integrity": {"status": "HOLD", "issues": ["WORKSPACE_UNAVAILABLE"]},
+                        "execution_authorized": False, "source_content_exposed": False})
             if path=="/api/agent/audit-ledger":
                 try:
                     from .agent.constitutional_audit_ledger import ConstitutionalAuditLedger
@@ -117,6 +126,23 @@ def make_handler(registry: Registry):
             return self.serve_static(path)
         def do_POST(self):
             path=urlparse(self.path).path
+            if path=="/api/governance/reviews":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length <= 0 or length > 8192:
+                        return self.send_json(400, {"status": "HOLD", "error": "request body size invalid"})
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    if not isinstance(payload, dict):
+                        raise ValueError("request must be a JSON object")
+                    from .agent.governance_review_workspace import GovernanceReviewWorkspace
+                    result = GovernanceReviewWorkspace(registry).record_review(
+                        payload.get("package_id"), payload.get("decision"),
+                        payload.get("reviewer"), payload.get("note"))
+                    return self.send_json(201, result)
+                except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                    return self.send_json(400, {"status": "HOLD", "error": str(exc), "execution_authorized": False})
+                except RuntimeError as exc:
+                    return self.send_json(409, {"status": "HOLD", "error": str(exc), "execution_authorized": False})
             if path=="/api/demo-event":
                 try:
                     result=registry.add_demo_record()
