@@ -101,6 +101,15 @@ def main():
     sa = sod_sub.add_parser("assess")
     sa.add_argument("policy_id"); sa.add_argument("version", type=int); sa.add_argument("assessment_digest")
     sod_sub.add_parser("conflicts")
+    lifecycle_agent = agent_sub.add_parser("governance-lifecycle", help="Manage institutional governance lifecycle records")
+    lifecycle_sub = lifecycle_agent.add_subparsers(dest="lifecycle_command", required=True)
+    lp = lifecycle_sub.add_parser("policy")
+    lp.add_argument("policy_id"); lp.add_argument("version", type=int); lp.add_argument("action", choices=["SUSPEND", "RETIRE", "REACTIVATE"]); lp.add_argument("source_digest"); lp.add_argument("--actor", required=True); lp.add_argument("--reason", required=True)
+    ls = lifecycle_sub.add_parser("succession")
+    ls.add_argument("authority_id"); ls.add_argument("successor_person"); ls.add_argument("successor_role"); ls.add_argument("source_digest"); ls.add_argument("--actor", required=True); ls.add_argument("--reason", required=True)
+    le = lifecycle_sub.add_parser("evidence-review")
+    le.add_argument("source_digest"); le.add_argument("outcome", choices=["REVALIDATED", "REVIEW_REQUIRED", "SUPERSEDED"]); le.add_argument("--actor", required=True); le.add_argument("--note", required=True)
+    lifecycle_sub.add_parser("assess"); lifecycle_sub.add_parser("list")
     lifecycle_agent = agent_sub.add_parser("lifecycle", help="Assess evidence, claim, origin, and knowledge lifecycle state")
     lifecycle_agent.add_argument("--stale-after-days", type=int, default=90)
     origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
@@ -315,6 +324,21 @@ def main():
                 result = engine.list_decisions()
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0 if not isinstance(result, dict) or result.get("status") not in {"HOLD"} else 2
+        elif args.agent_command == "governance-lifecycle":
+            from .agent.governance_lifecycle import GovernanceLifecycleEngine
+            engine = GovernanceLifecycleEngine(registry)
+            if args.lifecycle_command == "policy":
+                result = engine.policy_transition(args.policy_id, args.version, args.action, args.source_digest, args.actor, args.reason)
+            elif args.lifecycle_command == "succession":
+                result = engine.succession(args.authority_id, args.successor_person, args.successor_role, args.source_digest, args.actor, args.reason)
+            elif args.lifecycle_command == "evidence-review":
+                result = engine.evidence_review(args.source_digest, args.actor, args.outcome, args.note)
+            elif args.lifecycle_command == "list":
+                result = engine.list_records()
+            else:
+                result = engine.assess()
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if isinstance(result, dict) and result.get("status") == "HOLD" else 0
         elif args.agent_command == "sod":
             from .agent.separation_duties import SeparationOfDutiesEngine
             engine = SeparationOfDutiesEngine(registry)

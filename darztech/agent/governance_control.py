@@ -195,6 +195,21 @@ class GovernanceControlPlane:
                 raise ValueError("policy version is not registered")
             if policy["status"] != "ACTIVE":
                 raise RuntimeError("policy is not active")
+            lifecycle_rows = db.execute("SELECT payload_json FROM events WHERE event_type='GOVERNANCE_LIFECYCLE_RECORDED'").fetchall()
+            lifecycle_state = "ACTIVE"
+            for lifecycle_row in lifecycle_rows:
+                try:
+                    lifecycle = json.loads(lifecycle_row["payload_json"])
+                except (TypeError, json.JSONDecodeError):
+                    continue
+                try:
+                    lifecycle_details = json.loads(lifecycle.get("details_json", "{}"))
+                except (TypeError, json.JSONDecodeError):
+                    lifecycle_details = {}
+                if lifecycle.get("record_type") == "POLICY" and lifecycle_details.get("policy_id") == policy_id and lifecycle_details.get("version") == version:
+                    lifecycle_state = {"SUSPEND": "SUSPENDED", "RETIRE": "RETIRED", "REACTIVATE": "REACTIVATED"}.get(lifecycle.get("action"), lifecycle_state)
+            if lifecycle_state not in {"ACTIVE", "REACTIVATED"}:
+                raise RuntimeError(f"policy lifecycle state blocks decisions: {lifecycle_state}")
             assessment_found = False
             for row in db.execute("SELECT payload_json FROM events WHERE event_type='AGENT_DECISION_ASSURANCE_ASSESSED'"):
                 try:
