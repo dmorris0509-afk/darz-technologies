@@ -73,4 +73,4 @@ Source is publicly viewable for inspection. No open-source license is granted at
 
 ## Agent runtime v0.1
 
-A first offline agent-runtime slice is available in `darztech/agent/`. It provides a deterministic scripted model adapter, explicit tool allow-list, argument validation, bounded execution loop, fail-closed approval checks, and hash-linked run receipts. It has no third-party dependencies and does not call an external model provider. See [Agent Runtime v0.1](docs/AGENT_RUNTIME_V0_1.md) for usage and limitations.
+A first offline agent-runtime slice is available in `darztech/agent/`. It provides a deterministic scripted model adapter, explicit tool allow-list, argument validation, bounded execution loop, fail-closed approval checks, and hash-linked run receipts. It also supports local SQLite memory notes with keyword retrieval. It has no third-party dependencies and does not call an external model provider. See [Agent Runtime v0.1](docs/AGENT_RUNTIME_V0_1.md) for usage and limitations.
