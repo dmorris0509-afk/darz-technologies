@@ -35,6 +35,14 @@ def make_handler(registry: Registry):
                     return self.send_json(200, {"version": "3.7", "packages": [], "reviews": [],
                         "review_integrity": {"status": "HOLD", "issues": ["WORKSPACE_UNAVAILABLE"]},
                         "execution_authorized": False, "source_content_exposed": False})
+            if path=="/api/governance/review-intelligence":
+                try:
+                    from .agent.governance_review_intelligence import GovernanceReviewIntelligence
+                    return self.send_json(200, GovernanceReviewIntelligence(registry).assess())
+                except Exception:
+                    return self.send_json(200, {"version": "3.8", "status": "HOLD",
+                        "integrity_issues": ["ASSESSMENT_UNAVAILABLE"], "execution_authorized": False,
+                        "source_content_exposed": False})
             if path=="/api/agent/audit-ledger":
                 try:
                     from .agent.constitutional_audit_ledger import ConstitutionalAuditLedger
