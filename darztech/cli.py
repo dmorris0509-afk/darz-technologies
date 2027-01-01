@@ -50,6 +50,9 @@ def main():
     consensus_agent = agent_sub.add_parser("consensus", help="Assess structured multi-agent claims against local run evidence")
     consensus_agent.add_argument("--finding", action="append", required=True,
                                  help="JSON object containing agent_id, run_id, run_event_hash, role, status, proposition, stance, evidence_refs")
+    research_agent = agent_sub.add_parser("research", help="Search local evidence and identify research gaps")
+    research_agent.add_argument("question")
+    research_agent.add_argument("--limit", type=int, default=10)
     knowledge_agent = agent_sub.add_parser("knowledge", help="Propose, review, and inspect evidence-gated local knowledge")
     knowledge_sub = knowledge_agent.add_subparsers(dest="knowledge_command", required=True)
     propose_knowledge = knowledge_sub.add_parser("propose", help="Propose knowledge with local event provenance")
@@ -205,6 +208,11 @@ def main():
             report["event_hash"] = event["event_hash"]
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0 if report["status"] == "PASS" else 2
+        elif args.agent_command == "research":
+            from .agent.research import ResearchDiscoveryEngine
+            report = ResearchDiscoveryEngine(registry).discover(args.question, args.limit)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0 if report["status"] == "LOCAL_RECORDS_FOUND" else 2
         elif args.agent_command == "knowledge":
             from .agent.knowledge import KnowledgeEngine
             engine = KnowledgeEngine(registry)

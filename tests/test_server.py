@@ -32,6 +32,8 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(json.load(response)["operations"],[])
                 with urlopen(base+"/api/agent/knowledge") as response:
                     self.assertEqual(json.load(response)["knowledge"], [])
+                with urlopen(base+"/api/agent/research") as response:
+                    self.assertIsNone(json.load(response)["latest_discovery"])
                 with urlopen(base+"/api/agent/consensus") as response:
                     self.assertIsNone(json.load(response)["latest_consensus"])
                 with urlopen(base+"/api/agent/evaluations") as response:
