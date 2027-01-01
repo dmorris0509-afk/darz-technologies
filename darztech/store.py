@@ -138,6 +138,33 @@ class Registry:
             item=dict(row); item["payload"]=json.loads(item.pop("payload_json")); result.append(item)
         return result
 
+    def record_agent_operation(self, *, run_id: str, step: int, tool: str,
+                               status: str, approval: str, argument_digest: str | None,
+                               result_digest: str | None, failure_code: str | None = None) -> dict[str, Any]:
+        """Append a privacy-minimized operation receipt; never persist prompts or arguments."""
+        if status not in {"EXECUTED", "DENIED"}:
+            raise ValueError("invalid agent operation status")
+        if approval not in {"NOT_REQUIRED", "PREAPPROVED", "APPROVED", "DENIED", "PENDING"}:
+            raise ValueError("invalid approval state")
+        payload = {
+            "run_id": str(run_id), "step": int(step), "tool": str(tool)[:120],
+            "status": status, "approval": approval,
+            "argument_digest": argument_digest, "result_digest": result_digest,
+            "failure_code": failure_code,
+        }
+        return self.append_event("AGENT_OPERATION", payload)
+
+    def agent_operations(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Return newest privacy-minimized agent operation receipts."""
+        limit = max(1, min(int(limit), 200))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events WHERE event_type = 'AGENT_OPERATION' ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
     def summary(self) -> dict[str, Any]:
         with self.connect() as db:
             event_count=db.execute("SELECT COUNT(*) FROM events").fetchone()[0]

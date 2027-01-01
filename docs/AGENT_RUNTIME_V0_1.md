@@ -127,3 +127,7 @@ The HTTP dashboard is intentionally not given approval endpoints: it has no auth
 ## Current limitations
 
 This slice does not include a browser-based approval interface, streaming, semantic/vector retrieval, embeddings, MCP, multi-agent coordination, durable job recovery, cost accounting, a human approval UI, or an external evaluation harness. Retrieval is deterministic lexical overlap, not semantic search. Evaluation checks execution policy and trace shape, not answer quality or factual correctness. The scripted model allows control-loop tests without spending money or sending data to a provider.
+
+## Persistent agent operations ledger
+
+Inspect recent operation receipts with `python3 -m darztech agent ledger --limit 50`. Each hash-linked AGENT_OPERATION event records run ID, step, tool identity, execution status, approval state, argument/result SHA-256 digests, and failure class. These entries do not store raw prompts, tool arguments, or tool results. The separate AGENT_RUN_RECEIPT may still contain tool receipts/results; treat the registry database as private local data.

@@ -88,6 +88,31 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(result["status"], "COMPLETED")
         self.assertEqual(approvals, ["one", "two"])
 
+
+    def test_operations_ledger_records_safe_metadata_without_raw_arguments(self):
+        secret_text = "DO_NOT_PERSIST_THIS_ARGUMENT"
+        model = ScriptedModel([
+            {"tool_call": {"name": "publish", "arguments": {"text": secret_text}}},
+            {"content": "Finished.", "stop": True},
+        ])
+        result = AgentRuntime(model, self.tools, self.registry).run("Publish", approved_tools={"publish"})
+        self.assertEqual(result["status"], "COMPLETED")
+        payload = self.registry.agent_operations()[0]["payload"]
+        self.assertEqual(payload["approval"], "PREAPPROVED")
+        self.assertEqual(payload["status"], "EXECUTED")
+        self.assertNotIn(secret_text, str(payload))
+        self.assertTrue(payload["argument_digest"])
+        self.assertTrue(payload["result_digest"])
+
+    def test_operations_ledger_records_interactive_denial(self):
+        model = ScriptedModel([{"tool_call": {"name": "publish", "arguments": {"text": "private payload"}}}])
+        result = AgentRuntime(model, self.tools, self.registry).run("Publish", approval_handler=lambda spec, args: False)
+        self.assertEqual(result["status"], "HOLD")
+        payload = self.registry.agent_operations()[0]["payload"]
+        self.assertEqual(payload["status"], "DENIED")
+        self.assertEqual(payload["approval"], "DENIED")
+        self.assertNotIn("private payload", str(payload))
+
     def test_step_limit_is_bounded(self):
         model = ScriptedModel([{"tool_call": {"name": "echo", "arguments": {"text": "x"}}}] * 4)
         result = AgentRuntime(model, self.tools, max_steps=2).run("Loop")

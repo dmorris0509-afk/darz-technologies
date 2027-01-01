@@ -138,21 +138,42 @@ class AgentRuntime:
             name, arguments = call["name"], call.get("arguments", {})
             spec = self.tools.get(name)
             call_approved = name in approved
+            approval_state = ("DENIED" if spec is None else
+                              "NOT_REQUIRED" if not spec.requires_approval else
+                              "PREAPPROVED" if call_approved else "DENIED")
             if spec is not None and spec.requires_approval and not call_approved and approval_handler is not None:
                 try:
                     call_approved = approval_handler(spec, arguments) is True
                 except (EOFError, KeyboardInterrupt):
                     call_approved = False
+                approval_state = "APPROVED" if call_approved else "DENIED"
+            argument_digest = hashlib.sha256(canonical(arguments).encode("utf-8")).hexdigest() if isinstance(arguments, dict) else None
             try:
                 result = self.tools.invoke(name, arguments, approved | ({name} if call_approved else set()))
                 receipt = {"step": step, "tool": name, "status": "EXECUTED", "result": result}
+                operation_status = "EXECUTED"
+                failure_code = None
+                result_digest = hashlib.sha256(canonical(result).encode("utf-8")).hexdigest()
             except (PermissionError, ValueError, TypeError) as exc:
                 receipt = {"step": step, "tool": name, "status": "DENIED", "reason": str(exc)}
+                operation_status = "DENIED"
+                failure_code = type(exc).__name__.upper()
+                result_digest = None
                 trace["decision"] = "TOOL_DENIED"
                 trace["tool_status"] = "DENIED"
                 traces.append(trace)
                 receipts.append(receipt)
+                if self.registry is not None:
+                    self.registry.record_agent_operation(
+                        run_id=run_id, step=step, tool=name, status=operation_status,
+                        approval=approval_state, argument_digest=argument_digest,
+                        result_digest=result_digest, failure_code=failure_code)
                 return self._finish(run_id, "HOLD", str(exc), step, receipts, retrieved, traces)
+            if self.registry is not None:
+                self.registry.record_agent_operation(
+                    run_id=run_id, step=step, tool=name, status=operation_status,
+                    approval=approval_state, argument_digest=argument_digest,
+                    result_digest=result_digest, failure_code=failure_code)
             trace["tool_status"] = "EXECUTED"
             traces.append(trace)
             receipts.append(receipt)

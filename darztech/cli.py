@@ -34,6 +34,8 @@ def main():
     run_agent.add_argument("task")
     run_agent.add_argument("--model", default="qwen3:8b")
     run_agent.add_argument("--max-steps", type=int, default=6)
+    ledger_agent = agent_sub.add_parser("ledger", help="Inspect privacy-minimized agent operation receipts")
+    ledger_agent.add_argument("--limit", type=int, default=50)
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -57,7 +59,9 @@ def main():
                           "registry_path": str(registry.db_path), "registry_exists": registry.db_path.exists(),
                           "verification": registry.verify()}, indent=2))
     elif args.command == "agent":
-        if args.agent_command == "run":
+        if args.agent_command == "ledger":
+            print(json.dumps(registry.agent_operations(args.limit), indent=2, ensure_ascii=False))
+        elif args.agent_command == "run":
             tools = ToolRegistry()
             tools.register(ToolSpec(
                 name="registry_summary",
