@@ -51,6 +51,7 @@ def main():
     route_agent = agent_sub.add_parser("route", help="Select a local model using persisted benchmark evidence")
     route_agent.add_argument("--task-type", choices=["fast_response", "tool_call", "structured_json"], required=True)
     supervisor_agent = agent_sub.add_parser("supervise", help="Inspect agent governance, reliability, and benchmark trends")
+    agent_sub.add_parser("recover", help="Build a non-executing recovery plan from local evidence")
     args = parser.parse_args()
     registry = Registry()
     if args.command == "serve":
@@ -85,6 +86,11 @@ def main():
             report = supervise_and_record(registry)
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 2 if report["status"] == "HOLD" else 0
+        elif args.agent_command == "recover":
+            from .agent.recovery import recover_and_record
+            plan = recover_and_record(registry)
+            print(json.dumps(plan, indent=2, ensure_ascii=False))
+            return 2 if plan["status"] == "HOLD" else 0
         elif args.agent_command == "route":
             from .agent.routing import route_and_record
             decision = route_and_record(registry, args.task_type)
