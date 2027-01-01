@@ -117,6 +117,8 @@ def main():
     constitutional_sub.add_parser("list", help="List constitutional charter metadata")
     constitutional_sub.add_parser("verify", help="Verify charter records against hash-linked events")
     constitutional_sub.add_parser("assess", help="Assess policy hierarchy and governance coverage against the latest charter")
+    alignment_agent = agent_sub.add_parser("constitutional-alignment", help="Read-only alignment of charter, policy, evidence and authority metadata")
+    alignment_agent.add_argument("--charter-id", default=None)
     lifecycle_agent = agent_sub.add_parser("governance-lifecycle", help="Manage institutional governance lifecycle records")
     lifecycle_sub = lifecycle_agent.add_subparsers(dest="lifecycle_command", required=True)
     lp = lifecycle_sub.add_parser("policy")
@@ -362,6 +364,11 @@ def main():
                 result = engine.assess()
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 2 if isinstance(result, dict) and result.get("status") == "HOLD" else 0
+        elif args.agent_command == "constitutional-alignment":
+            from .agent.constitutional_alignment import ConstitutionalAlignmentEngine
+            result = ConstitutionalAlignmentEngine(registry).assess(args.charter_id)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0 if result["status"] == "ALIGNED_FOR_HUMAN_REVIEW" else 2
         elif args.agent_command == "governance-lifecycle":
             from .agent.governance_lifecycle import GovernanceLifecycleEngine
             engine = GovernanceLifecycleEngine(registry)
