@@ -26,6 +26,16 @@ def make_handler(registry: Registry):
             if path=="/api/summary": return self.send_json(200,registry.summary())
             if path=="/api/events": return self.send_json(200,{"events":registry.events()})
             if path=="/api/agent/overview": return self.send_json(200,registry.agent_overview())
+            if path=="/api/agent/constitutional":
+                try:
+                    from .agent.constitutional_governance import ConstitutionalGovernanceEngine
+                    engine = ConstitutionalGovernanceEngine(registry)
+                    return self.send_json(200, {"assessment": engine.assess(),
+                        "charters": engine.list_charters(), "content_exposed": False})
+                except Exception:
+                    return self.send_json(200, {"assessment": {"status": "HOLD",
+                        "issues": ["ASSESSMENT_UNAVAILABLE"], "execution_authorized": False},
+                        "charters": [], "content_exposed": False})
             if path=="/api/agent/operations": return self.send_json(200,{"operations":registry.agent_operations(50)})
             if path=="/api/agent/evaluations": return self.send_json(200,{"evaluations":registry.agent_evaluations(50)})
             if path=="/api/agent/failures": return self.send_json(200,{"failures":registry.agent_failures(50)})
