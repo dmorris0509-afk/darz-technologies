@@ -82,6 +82,7 @@ def main():
     verify_package_agent = agent_sub.add_parser("verify-package", help="Verify an exported governance evidence package and its SHA-256 manifest")
     verify_package_agent.add_argument("package_dir")
     agent_sub.add_parser("review-intelligence", help="Analyze governance package review outcomes and evidence gaps")
+    agent_sub.add_parser("institutional-readiness", help="Assess cross-system institutional governance completeness and integrity")
     governance_agent = agent_sub.add_parser("governance", help="Register institutional policies and record human decision receipts")
     governance_sub = governance_agent.add_subparsers(dest="governance_command", required=True)
     gp = governance_sub.add_parser("register", help="Register an immutable operator-authored policy version")
@@ -347,6 +348,11 @@ def main():
         elif args.agent_command == "review-intelligence":
             from .agent.governance_review_intelligence import GovernanceReviewIntelligence
             result = GovernanceReviewIntelligence(registry).assess()
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if result["status"] == "HOLD" else 0
+        elif args.agent_command == "institutional-readiness":
+            from .agent.institutional_readiness import InstitutionalReadinessEngine
+            result = InstitutionalReadinessEngine(registry).assess()
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 2 if result["status"] == "HOLD" else 0
         elif args.agent_command == "decision-trace":

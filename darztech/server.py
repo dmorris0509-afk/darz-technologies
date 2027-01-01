@@ -35,6 +35,16 @@ def make_handler(registry: Registry):
                     return self.send_json(200, {"version": "3.7", "packages": [], "reviews": [],
                         "review_integrity": {"status": "HOLD", "issues": ["WORKSPACE_UNAVAILABLE"]},
                         "execution_authorized": False, "source_content_exposed": False})
+            if path=="/api/governance/institutional-readiness":
+                try:
+                    from .agent.institutional_readiness import InstitutionalReadinessEngine
+                    report = InstitutionalReadinessEngine(registry).assess()
+                    report.pop("component_assessments", None)
+                    return self.send_json(200, report | {"component_details_exposed": False})
+                except Exception:
+                    return self.send_json(200, {"version": "3.9", "status": "HOLD",
+                        "blockers": ["ASSESSMENT_UNAVAILABLE"], "execution_authorized": False,
+                        "source_truth_established": False})
             if path=="/api/governance/review-intelligence":
                 try:
                     from .agent.governance_review_intelligence import GovernanceReviewIntelligence
