@@ -83,6 +83,25 @@ class GovernanceOperatingSystemTests(unittest.TestCase):
             db.execute("UPDATE governance_operating_drafts SET payload_json='{}' WHERE draft_id=?", (draft["draft_id"],))
         self.assertEqual(self.engine.verify()["status"], "HOLD")
 
+    def test_approved_draft_registration_content_is_cross_verified(self):
+        draft = self.charter_draft()
+        receipt = self.engine.review(draft["draft_id"], "APPROVE", "Reviewer B", "Reviewed.")
+        self.assertEqual(self.engine.verify()["status"], "PASS")
+        with self.registry.connect() as db:
+            db.execute("UPDATE constitutional_charters SET title='Tampered title' WHERE charter_id=? AND version=?",
+                (receipt["registered_id"], receipt["registered_version"]))
+        self.assertTrue(any(x.startswith("APPROVAL_REGISTRATION_CONTENT_MISMATCH:")
+            for x in self.engine.verify()["issues"]))
+
+    def test_rejected_draft_cannot_claim_registration(self):
+        draft = self.charter_draft()
+        self.engine.review(draft["draft_id"], "REJECT", "Reviewer B", "Insufficient support.")
+        with self.registry.connect() as db:
+            db.execute("UPDATE governance_operating_reviews SET registered_id='DARZ-CHARTER', registered_version=1 WHERE draft_id=?",
+                (draft["draft_id"],))
+        self.assertTrue(any(x.startswith("REJECTED_DRAFT_HAS_REGISTRATION_REFERENCE:")
+            for x in self.engine.verify()["issues"]))
+
     def test_review_ledger_event_mismatch_is_detected(self):
         draft = self.charter_draft()
         self.engine.review(draft["draft_id"], "REJECT", "Reviewer B", "Reject.")

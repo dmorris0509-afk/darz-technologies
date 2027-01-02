@@ -17,7 +17,7 @@ _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 class GovernanceOperatingSystem:
     """Controlled evidence-backed drafting, independent human review, registration and assurance."""
 
-    VERSION = "4.0"
+    VERSION = "4.1"
 
     def __init__(self, registry: Registry):
         self.registry = registry
@@ -57,10 +57,39 @@ class GovernanceOperatingSystem:
                     issues.append("DRAFT_DIGEST_MISMATCH:" + row["draft_id"])
             except (TypeError, json.JSONDecodeError):
                 issues.append("DRAFT_PAYLOAD_INVALID:" + row["draft_id"])
-        for row in reviews:
-            matches = [e for e in review_events if e.get("draft_id") == row["draft_id"]]
-            if len(matches) != 1 or {k: v for k, v in matches[0].items() if k != "event_hash"} != row:
-                issues.append("REVIEW_EVENT_MISMATCH:" + row["draft_id"])
+        draft_by_id = {r["draft_id"]: r for r in drafts}
+        with self.registry.connect() as db:
+            for row in reviews:
+                matches = [e for e in review_events if e.get("draft_id") == row["draft_id"]]
+                if len(matches) != 1 or {k: v for k, v in matches[0].items() if k != "event_hash"} != row:
+                    issues.append("REVIEW_EVENT_MISMATCH:" + row["draft_id"])
+                draft = draft_by_id.get(row["draft_id"])
+                if draft is None:
+                    continue
+                payload = json.loads(draft["payload_json"])
+                if row["decision"] == "REJECT":
+                    if row["registered_id"] or row["registered_version"] != 0:
+                        issues.append("REJECTED_DRAFT_HAS_REGISTRATION_REFERENCE:" + row["draft_id"])
+                    continue
+                if row["decision"] != "APPROVE":
+                    issues.append("INVALID_REVIEW_DECISION:" + row["draft_id"])
+                    continue
+                expected_id = payload.get("charter_id") if draft["draft_type"] == "CHARTER" else payload.get("policy_id")
+                if row["registered_id"] != expected_id or row["registered_version"] < 1:
+                    issues.append("APPROVAL_REGISTRATION_REFERENCE_MISMATCH:" + row["draft_id"])
+                    continue
+                if draft["draft_type"] == "CHARTER":
+                    target = db.execute("SELECT * FROM constitutional_charters WHERE charter_id=? AND version=?",
+                        (row["registered_id"], row["registered_version"])).fetchone()
+                    expected = target is not None and target["title"] == payload["title"] and target["source_digest"] == payload["source_digest"] and target["authored_by"] == draft["author"] and json.loads(target["principles_json"]) == payload["principles"] and json.loads(target["permitted_categories_json"]) == sorted({x.casefold() for x in payload["permitted_categories"]}) and json.loads(target["required_policy_ids_json"]) == sorted({x.upper() for x in payload["required_policy_ids"]})
+                elif draft["draft_type"] == "POLICY":
+                    target = db.execute("SELECT * FROM governance_policies WHERE policy_id=? AND version=?",
+                        (row["registered_id"], row["registered_version"])).fetchone()
+                    expected = target is not None and target["category"] == payload["category"] and target["source_digest"] == payload["source_digest"] and target["authored_by"] == draft["author"] and target["policy_text"] == payload["policy_text"] and json.loads(target["required_roles_json"]) == sorted(set(payload["required_roles"])) and json.loads(target["required_topics_json"]) == payload["required_topics"]
+                else:
+                    expected = False
+                if not expected:
+                    issues.append("APPROVAL_REGISTRATION_CONTENT_MISMATCH:" + row["draft_id"])
         if any(e.get("draft_id") not in {r["draft_id"] for r in drafts} for e in draft_events + review_events):
             issues.append("ORPHAN_OPERATING_SYSTEM_EVENT")
         return {"status": "PASS" if not issues else "HOLD", "draft_count": len(drafts),
