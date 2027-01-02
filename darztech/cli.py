@@ -182,6 +182,17 @@ def main():
     evidence_dossier.add_argument("--required-topic", action="append", default=[])
     evidence_dossier.add_argument("--profile", choices=["CONTEXT_RESEARCH", "GOVERNANCE_SUPPORT", "HIGH_IMPACT_DECISION"], default="GOVERNANCE_SUPPORT")
     evidence_dossier.add_argument("--limit", type=int, default=100)
+    issuer_keys = agent_sub.add_parser("issuer-keys", help="Manage trusted execution-authorization issuer keys in macOS Keychain")
+    issuer_keys_sub = issuer_keys.add_subparsers(dest="issuer_keys_command", required=True)
+    issuer_keys_list = issuer_keys_sub.add_parser("list", help="List issuer key metadata without exposing secret material")
+    issuer_keys_list.add_argument("--issuer")
+    issuer_keys_create = issuer_keys_sub.add_parser("create", help="Generate a new 256-bit issuer key in macOS Keychain")
+    issuer_keys_create.add_argument("issuer_id")
+    issuer_keys_rotate = issuer_keys_sub.add_parser("rotate", help="Rotate an issuer's active key and retire the old key")
+    issuer_keys_rotate.add_argument("issuer_id")
+    issuer_keys_revoke = issuer_keys_sub.add_parser("revoke", help="Revoke an active issuer key and delete its Keychain secret")
+    issuer_keys_revoke.add_argument("issuer_id")
+    issuer_keys_revoke.add_argument("key_id")
     evidence_standards = agent_sub.add_parser("evidence-standards", help="List and assess profile-based institutional evidence acceptance criteria")
     standards_sub = evidence_standards.add_subparsers(dest="standards_command", required=True)
     standards_sub.add_parser("list", help="List built-in evidence acceptance profiles")
@@ -272,7 +283,20 @@ def main():
                           "registry_path": str(registry.db_path), "registry_exists": registry.db_path.exists(),
                           "verification": registry.verify()}, indent=2))
     elif args.command == "agent":
-        if args.agent_command == "ledger":
+        if args.agent_command == "issuer-keys":
+            from .agent.issuer_key_management import IssuerKeyManager, MacOSKeychainSecretStore
+            manager = IssuerKeyManager(registry, MacOSKeychainSecretStore())
+            if args.issuer_keys_command == "list":
+                report = {"keys": manager.list_keys(args.issuer)}
+            elif args.issuer_keys_command == "create":
+                report = manager.create(args.issuer_id)
+            elif args.issuer_keys_command == "rotate":
+                report = manager.rotate(args.issuer_id)
+            else:
+                report = manager.revoke(args.issuer_id, args.key_id)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0
+        elif args.agent_command == "ledger":
             print(json.dumps(registry.agent_operations(args.limit), indent=2, ensure_ascii=False))
         elif args.agent_command == "evaluations":
             print(json.dumps(registry.agent_evaluations(args.limit), indent=2, ensure_ascii=False))

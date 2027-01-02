@@ -5,8 +5,9 @@ from .ollama import OllamaModel
 from .runtime import AgentRuntime, ScriptedModel, ToolRegistry, ToolSpec
 from .execution_firewall import ExecutionAuthorizationFirewall
 from .authorization_credentials import SignedAuthorizationCredentials
+from .issuer_key_management import IssuerKeyManager, MacOSKeychainSecretStore
 
-__all__ = ["SignedAuthorizationCredentials", "ExecutionAuthorizationFirewall", "AgentRuntime", "EvaluationCase", "EvaluationEngine", "MemoryStore", "OllamaModel",
+__all__ = ["IssuerKeyManager", "MacOSKeychainSecretStore", "SignedAuthorizationCredentials", "ExecutionAuthorizationFirewall", "AgentRuntime", "EvaluationCase", "EvaluationEngine", "MemoryStore", "OllamaModel",
            "ScriptedModel", "ToolRegistry", "ToolSpec"]
 
 from .regression import run_regression_suite
