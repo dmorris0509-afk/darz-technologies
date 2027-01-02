@@ -53,6 +53,14 @@ def main():
     research_agent = agent_sub.add_parser("research", help="Search local evidence and identify research gaps")
     research_agent.add_argument("question")
     research_agent.add_argument("--limit", type=int, default=10)
+    intake_agent = agent_sub.add_parser("evidence-intake", help="Explicitly register a local evidence file with operator-declared origin metadata")
+    intake_agent.add_argument("path")
+    intake_agent.add_argument("--classification", choices=["PRIVATE_LOCAL", "PUBLIC_REFERENCE", "PUBLIC_DEMO", "INSTITUTIONAL_RECORD", "RESTRICTED"], required=True)
+    intake_agent.add_argument("--origin-type", required=True)
+    intake_agent.add_argument("--origin-label", required=True)
+    intake_agent.add_argument("--source-family", required=True)
+    intake_agent.add_argument("--declared-by", required=True)
+    intake_agent.add_argument("--media-type", default="application/octet-stream")
     evidence_agent = agent_sub.add_parser("evidence", help="Inspect registered local evidence and source provenance")
     evidence_agent.add_argument("--digest", default=None, help="Inspect one exact content digest")
     evidence_agent.add_argument("--limit", type=int, default=100)
@@ -338,6 +346,13 @@ def main():
                 result = engine.list(args.limit)
             else:
                 result = engine.review(args.claim_id, args.decision, args.reviewer, args.note)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
+        elif args.agent_command == "evidence-intake":
+            from .agent.evidence_intake import EvidenceIntakeEngine
+            result = EvidenceIntakeEngine(registry).register_file(args.path, args.classification,
+                args.origin_type, args.origin_label, args.source_family, args.declared_by,
+                args.media_type)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         elif args.agent_command == "evidence":
