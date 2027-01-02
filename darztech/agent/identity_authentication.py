@@ -95,6 +95,16 @@ class IdentityAssertionVerifier:
                 enrollment_id TEXT PRIMARY KEY, provider_id TEXT NOT NULL,
                 subject_id TEXT NOT NULL, person TEXT NOT NULL, role TEXT NOT NULL,
                 bound_at TEXT NOT NULL, evidence_digest TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS oidc_provider_configs (
+                provider_id TEXT PRIMARY KEY, issuer TEXT NOT NULL, client_id TEXT NOT NULL,
+                jwks_json TEXT NOT NULL, jwks_digest TEXT NOT NULL, status TEXT NOT NULL,
+                registered_by TEXT NOT NULL, registered_at TEXT NOT NULL,
+                evidence_digest TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS oidc_token_receipts (
+                receipt_id TEXT PRIMARY KEY, provider_id TEXT NOT NULL, issuer TEXT NOT NULL,
+                subject_id TEXT NOT NULL, audience TEXT NOT NULL, token_digest TEXT NOT NULL,
+                enrollment_id TEXT NOT NULL, verified_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+                status TEXT NOT NULL)""")
 
     def _integrity(self):
         if self.registry.verify().get("overall") != "PASS":
@@ -105,6 +115,8 @@ class IdentityAssertionVerifier:
                 "IDENTITY_CHALLENGE_STATE_CHANGED": ("identity_challenges", "nonce"),
                 "IDENTITY_ASSERTION_STATE_CHANGED": ("identity_assertion_receipts", "receipt_id"),
                 "IDENTITY_SUBJECT_BINDING_CHANGED": ("issuer_identity_subject_bindings", "enrollment_id"),
+                "OIDC_PROVIDER_CONFIG_CHANGED": ("oidc_provider_configs", "provider_id"),
+                "OIDC_TOKEN_VERIFIED": ("oidc_token_receipts", "receipt_id"),
             }
             for event_type, (table, key) in tables.items():
                 rows = [dict(r) for r in db.execute(f"SELECT * FROM {table} ORDER BY rowid")]
@@ -302,10 +314,13 @@ class IdentityAssertionVerifier:
     def current_receipt(self, enrollment_id: str) -> dict[str, Any] | None:
         self._integrity()
         with self.registry.connect() as db:
-            row = db.execute("""SELECT r.*, p.status AS provider_status FROM identity_assertion_receipts r
-                JOIN identity_providers p ON p.provider_id=r.provider_id
-                WHERE r.enrollment_id=? AND r.status='VERIFIED' ORDER BY r.rowid DESC LIMIT 1""",
-                (enrollment_id,)).fetchone()
+            row = db.execute("""SELECT r.*,
+                COALESCE(p.status, o.status) AS provider_status
+                FROM identity_assertion_receipts r
+                LEFT JOIN identity_providers p ON p.provider_id=r.provider_id
+                LEFT JOIN oidc_provider_configs o ON r.provider_id=('oidc:' || o.provider_id)
+                WHERE r.enrollment_id=? AND r.status='VERIFIED'
+                ORDER BY r.rowid DESC LIMIT 1""", (enrollment_id,)).fetchone()
             binding = db.execute("SELECT * FROM issuer_identity_subject_bindings WHERE enrollment_id=?",
                                  (enrollment_id,)).fetchone()
         if row is None or binding is None:

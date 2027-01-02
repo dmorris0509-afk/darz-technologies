@@ -78,3 +78,7 @@ A first offline agent-runtime slice is available in `darztech/agent/`. It provid
 ## Independent identity assertion verification v5.8
 
 The issuer authorization boundary can verify externally signed Ed25519 identity assertions against explicitly pinned provider public keys, one-use challenges, enrollment bindings, and short-lived receipts. No provider is currently connected or trusted. See [Identity Authentication v5.8](docs/IDENTITY_AUTHENTICATION_V5_8.md) for the trust model, CLI, assertion schema, and limitations.
+
+## OpenID Connect identity verification v5.9
+
+The local issuer identity boundary supports verification of externally obtained RS256 OIDC ID tokens against explicitly pinned JWKS, issuer/client configuration, one-use nonces, and pre-bound provider subjects. This does not implement the external login/authorization-code flow, and no identity provider is currently configured. See [OIDC Identity Verification v5.9](docs/OIDC_IDENTITY_VERIFICATION_V5_9.md) for the trust model, setup workflow, supported token profile, and limitations.

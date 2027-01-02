@@ -205,6 +205,22 @@ def main():
     issuer_enrollment_status.add_argument("enrollment_id"); issuer_enrollment_status.add_argument("action", choices=["SUSPEND", "REVOKE"])
     issuer_enrollment_status.add_argument("--actor", required=True); issuer_enrollment_status.add_argument("--note", required=True)
     issuer_enrollment_sub.add_parser("list", help="List issuer enrollment metadata")
+    oidc = agent_sub.add_parser("oidc", help="Verify OIDC RS256 ID tokens against explicitly pinned JWKS")
+    oidc_sub = oidc.add_subparsers(dest="oidc_command", required=True)
+    oidc_register = oidc_sub.add_parser("register-provider", help="Pin an OIDC issuer, client ID and JWKS against registered evidence")
+    oidc_register.add_argument("provider_id"); oidc_register.add_argument("issuer"); oidc_register.add_argument("client_id")
+    oidc_register.add_argument("jwks_file"); oidc_register.add_argument("evidence_digest"); oidc_register.add_argument("--registered-by", required=True)
+    oidc_sub.add_parser("list-providers", help="List pinned OIDC provider metadata")
+    oidc_bind = oidc_sub.add_parser("bind-subject", help="Bind a provider subject to an enrolled identity using registered evidence")
+    oidc_bind.add_argument("provider_id"); oidc_bind.add_argument("enrollment_id"); oidc_bind.add_argument("subject_id")
+    oidc_bind.add_argument("evidence_digest"); oidc_bind.add_argument("--declared-by", required=True)
+    oidc_challenge = oidc_sub.add_parser("challenge", help="Create a one-use OIDC nonce for an enrolled issuer")
+    oidc_challenge.add_argument("provider_id"); oidc_challenge.add_argument("enrollment_id")
+    oidc_verify = oidc_sub.add_parser("verify", help="Verify and consume a signed OIDC ID token")
+    oidc_verify.add_argument("provider_id"); oidc_verify.add_argument("enrollment_id")
+    oidc_verify.add_argument("nonce"); oidc_verify.add_argument("token_file")
+    oidc_revoke = oidc_sub.add_parser("revoke-provider", help="Revoke an OIDC provider trust anchor")
+    oidc_revoke.add_argument("provider_id"); oidc_revoke.add_argument("--actor", required=True); oidc_revoke.add_argument("--note", required=True)
     identity_auth = agent_sub.add_parser("identity-auth", help="Verify externally signed Ed25519 identity assertions for enrolled issuers")
     identity_sub = identity_auth.add_subparsers(dest="identity_command", required=True)
     identity_provider = identity_sub.add_parser("register-provider", help="Pin an external identity provider Ed25519 public key against registered evidence")
@@ -318,6 +334,38 @@ def main():
                 report = manager.rotate(args.issuer_id)
             else:
                 report = manager.revoke(args.issuer_id, args.key_id)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0
+        elif args.agent_command == "oidc":
+            from pathlib import Path
+            from .agent.issuer_key_management import IssuerKeyManager, MacOSKeychainSecretStore
+            from .agent.issuer_enrollment import InstitutionalIssuerEnrollment
+            from .agent.oidc_identity import OIDCIdentityTokenVerifier
+            manager = IssuerKeyManager(registry, MacOSKeychainSecretStore())
+            oidc_verifier = OIDCIdentityTokenVerifier(registry, manager)
+            if args.oidc_command == "register-provider":
+                report = oidc_verifier.register_provider(args.provider_id, args.issuer, args.client_id,
+                    json.loads(Path(args.jwks_file).read_text(encoding="utf-8")),
+                    args.evidence_digest, args.registered_by)
+            elif args.oidc_command == "list-providers":
+                report = {"providers": oidc_verifier.list_providers()}
+            elif args.oidc_command == "challenge":
+                report = oidc_verifier.create_challenge(args.provider_id, args.enrollment_id)
+            elif args.oidc_command == "bind-subject":
+                report = oidc_verifier.bind_subject(args.provider_id, args.enrollment_id,
+                    args.subject_id, args.evidence_digest, args.declared_by)
+            elif args.oidc_command == "revoke-provider":
+                report = oidc_verifier.revoke_provider(args.provider_id, args.actor, args.note)
+            else:
+                enrollments = InstitutionalIssuerEnrollment(registry, manager).list_enrollments()
+                matches = [r for r in enrollments if r["enrollment_id"] == args.enrollment_id and r["status"] == "ENROLLED"]
+                if len(matches) != 1:
+                    raise PermissionError("OIDC verification requires one enrolled issuer")
+                token_text = Path(args.token_file).read_text(encoding="utf-8").strip()
+                if token_text.startswith("{"):
+                    token_text = json.loads(token_text)["id_token"]
+                report = oidc_verifier.verify_id_token(args.provider_id, args.enrollment_id,
+                    token_text, args.nonce, matches[0]["declared_person"], matches[0]["declared_role"])
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0
         elif args.agent_command == "identity-auth":
