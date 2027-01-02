@@ -98,6 +98,54 @@ class DossierReviewWorkspaceTests(unittest.TestCase):
             self.workspace.link_decision(created["dossier_id"], created["dossier_digest"],
                 "missing-receipt", "Operator", "Receipt must exist.")
 
+    def test_accountability_audit_classifies_open_and_unlinked_cases(self):
+        self._create()
+        audit = self.workspace.audit()
+        self.assertEqual(audit["status"], "PASS")
+        self.assertEqual(audit["case_counts"]["OPEN_REVIEW"], 1)
+        self.assertEqual(audit["case_counts"]["CLOSED_BY_HUMAN_RECEIPT"], 0)
+        self.assertTrue(audit["audit_is_read_only"])
+        self.assertFalse(audit["execution_authorized"])
+        receipt = self._record_governance_decision()
+        audit = self.workspace.audit()
+        self.assertEqual(audit["unlinked_decision_count"], 1)
+        self.assertEqual(audit["unlinked_decision_receipts"][0]["receipt_id"], receipt["receipt_id"])
+
+    def test_case_closure_requires_review_link_and_final_receipt(self):
+        created = self._create()
+        receipt = self._record_governance_decision()
+        with self.assertRaises(ValueError):
+            self.workspace.close_case(created["dossier_id"], created["dossier_digest"],
+                receipt["receipt_id"], "Closer", "Missing review and link.")
+        self.workspace.record_review(created["dossier_id"], created["dossier_digest"],
+            "ACCEPTED_FOR_REVIEW", "Dossier Reviewer", "Review complete for decision linkage.")
+        self.workspace.link_decision(created["dossier_id"], created["dossier_digest"],
+            receipt["receipt_id"], "Link Operator", "Link exact human decision.")
+        closed = self.workspace.close_case(created["dossier_id"], created["dossier_digest"],
+            receipt["receipt_id"], "Closing Operator", "Human confirms this case is complete.")
+        self.assertEqual(closed["status"], "CLOSED_BY_HUMAN_RECEIPT")
+        audit = self.workspace.audit()
+        self.assertEqual(audit["case_counts"]["CLOSED_BY_HUMAN_RECEIPT"], 1)
+        self.assertEqual(audit["closure_count"], 1)
+        self.assertEqual(self.workspace.verify_reviews()["status"], "PASS")
+        self.assertFalse(closed["execution_authorized"])
+        with self.assertRaises(ValueError):
+            self.workspace.close_case(created["dossier_id"], created["dossier_digest"],
+                receipt["receipt_id"], "Another Operator", "Duplicate closure.")
+
+    def test_case_closure_event_tampering_holds_integrity(self):
+        created = self._create()
+        self.workspace.record_review(created["dossier_id"], created["dossier_digest"],
+            "ACCEPTED_FOR_REVIEW", "Reviewer", "Review complete.")
+        receipt = self._record_governance_decision()
+        self.workspace.link_decision(created["dossier_id"], created["dossier_digest"],
+            receipt["receipt_id"], "Link Operator", "Link receipt.")
+        self.workspace.close_case(created["dossier_id"], created["dossier_digest"],
+            receipt["receipt_id"], "Closer", "Close after human review.")
+        with self.registry.connect() as db:
+            db.execute("UPDATE institutional_dossier_closures SET rationale='altered'")
+        self.assertEqual(self.workspace.verify_reviews()["status"], "HOLD")
+
     def test_dossier_registration_event_mismatch_is_detected(self):
         self._create()
         with self.registry.connect() as db:
@@ -146,6 +194,20 @@ class DossierReviewWorkspaceTests(unittest.TestCase):
             self.assertEqual(linked["status"], "LINKED_FOR_TRACEABILITY")
             with urlopen(base + "/api/governance/dossiers") as response:
                 self.assertEqual(len(json.load(response)["decision_links"]), 1)
+            closure = json.dumps({"dossier_id": created["dossier_id"],
+                "dossier_digest": created["dossier_digest"],
+                "decision_receipt_id": decision["receipt_id"],
+                "closed_by": "API Closure Operator",
+                "rationale": "Human confirms review and final decision are complete."}).encode()
+            request = Request(base + "/api/governance/dossiers/closures", data=closure,
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urlopen(request) as response:
+                closed = json.load(response)
+            self.assertEqual(closed["status"], "CLOSED_BY_HUMAN_RECEIPT")
+            with urlopen(base + "/api/governance/dossiers") as response:
+                final_listing = json.load(response)
+            self.assertEqual(len(final_listing["closures"]), 1)
+            self.assertEqual(final_listing["accountability_audit"]["case_counts"]["CLOSED_BY_HUMAN_RECEIPT"], 1)
         finally:
             server.shutdown()
             server.server_close()

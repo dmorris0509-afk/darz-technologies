@@ -31,7 +31,7 @@ def make_handler(registry: Registry):
                     from .agent.dossier_review_workspace import DossierReviewWorkspace
                     return self.send_json(200, DossierReviewWorkspace(registry).list())
                 except Exception:
-                    return self.send_json(200, {"version": "5.2", "status": "HOLD", "dossiers": [],
+                    return self.send_json(200, {"version": "5.3", "status": "HOLD", "dossiers": [],
                         "reviews": [], "issues": ["WORKSPACE_UNAVAILABLE"],
                         "source_content_exposed": False, "execution_authorized": False})
             if path=="/api/governance/reviews":
@@ -199,6 +199,23 @@ def make_handler(registry: Registry):
                     result = DossierReviewWorkspace(registry).link_decision(
                         payload.get("dossier_id"), payload.get("dossier_digest"),
                         payload.get("decision_receipt_id"), payload.get("linked_by"), payload.get("note"))
+                    return self.send_json(201, result)
+                except (ValueError, TypeError, json.JSONDecodeError) as exc:
+                    return self.send_json(400, {"status": "HOLD", "error": str(exc), "execution_authorized": False})
+                except RuntimeError as exc:
+                    return self.send_json(409, {"status": "HOLD", "error": str(exc), "execution_authorized": False})
+            if path=="/api/governance/dossiers/closures":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length <= 0 or length > 8192:
+                        return self.send_json(400, {"status": "HOLD", "error": "request body size invalid"})
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    if not isinstance(payload, dict):
+                        raise ValueError("request must be a JSON object")
+                    from .agent.dossier_review_workspace import DossierReviewWorkspace
+                    result = DossierReviewWorkspace(registry).close_case(
+                        payload.get("dossier_id"), payload.get("dossier_digest"),
+                        payload.get("decision_receipt_id"), payload.get("closed_by"), payload.get("rationale"))
                     return self.send_json(201, result)
                 except (ValueError, TypeError, json.JSONDecodeError) as exc:
                     return self.send_json(400, {"status": "HOLD", "error": str(exc), "execution_authorized": False})
