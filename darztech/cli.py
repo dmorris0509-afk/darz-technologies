@@ -175,6 +175,8 @@ def main():
     source_intelligence.add_argument("--limit", type=int, default=100)
     evidence_impact = agent_sub.add_parser("evidence-impact", help="Map exact evidence dependencies and flag governance impact for human review")
     evidence_impact.add_argument("--limit", type=int, default=500)
+    trust_boundary = agent_sub.add_parser("trust-boundary", help="Assess evidence integrity, provenance, review, authority and admissibility boundaries")
+    trust_boundary.add_argument("--limit", type=int, default=500)
     revalidation_agent = agent_sub.add_parser("evidence-revalidation", help="Open and review human evidence-dependency impact cases")
     revalidation_sub = revalidation_agent.add_subparsers(dest="revalidation_command", required=True)
     revalidation_open = revalidation_sub.add_parser("open", help="Open cases for exact dependencies affected by source lifecycle outcomes")
@@ -530,6 +532,11 @@ def main():
             result = EvidenceConflictCurrencyEngine(registry).assess(args.stale_after_days, args.limit)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
+        elif args.agent_command == "trust-boundary":
+            from .agent.evidence_trust_boundary import EvidenceTrustBoundaryEngine
+            result = EvidenceTrustBoundaryEngine(registry).assess(args.limit)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if result.get("status") == "HOLD" else 0
         elif args.agent_command == "evidence-impact":
             from .agent.evidence_impact import EvidenceImpactEngine
             result = EvidenceImpactEngine(registry).assess(args.limit)
