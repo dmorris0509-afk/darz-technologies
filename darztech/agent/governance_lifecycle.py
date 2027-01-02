@@ -133,7 +133,7 @@ class GovernanceLifecycleEngine:
             raise ValueError("limit must be between 1 and 500")
         self._integrity()
         with self.registry.connect() as db:
-            rows = db.execute("SELECT * FROM governance_lifecycle ORDER BY recorded_at, lifecycle_id LIMIT ?", (limit,)).fetchall()
+            rows = db.execute("SELECT * FROM governance_lifecycle ORDER BY rowid LIMIT ?", (limit,)).fetchall()
         return [{"lifecycle_id": r["lifecycle_id"], "record_type": r["record_type"],
             "subject_id": r["subject_id"], "action": r["action"], "source_digest": r["source_digest"],
             "actor": r["actor"], "details": json.loads(r["details_json"]), "recorded_at": r["recorded_at"]} for r in rows]
