@@ -138,6 +138,140 @@ class Registry:
             item=dict(row); item["payload"]=json.loads(item.pop("payload_json")); result.append(item)
         return result
 
+    def supervisor_events(self, limit: int = 5000) -> list[dict[str, Any]]:
+        """Return bounded event history for deterministic supervisory analysis."""
+        limit = max(1, min(int(limit), 5000))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, event_type, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events ORDER BY seq DESC LIMIT ?", (limit,)
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in reversed(rows)]
+
+    def record_agent_operation(self, *, run_id: str, step: int, tool: str,
+                               status: str, approval: str, argument_digest: str | None,
+                               result_digest: str | None, failure_code: str | None = None) -> dict[str, Any]:
+        """Append a privacy-minimized operation receipt; never persist prompts or arguments."""
+        if status not in {"EXECUTED", "DENIED"}:
+            raise ValueError("invalid agent operation status")
+        if approval not in {"NOT_REQUIRED", "PREAPPROVED", "APPROVED", "DENIED", "PENDING"}:
+            raise ValueError("invalid approval state")
+        payload = {
+            "run_id": str(run_id), "step": int(step), "tool": str(tool)[:120],
+            "status": status, "approval": approval,
+            "argument_digest": argument_digest, "result_digest": result_digest,
+            "failure_code": failure_code,
+        }
+        return self.append_event("AGENT_OPERATION", payload)
+
+    def agent_operations(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Return newest privacy-minimized agent operation receipts."""
+        limit = max(1, min(int(limit), 200))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events WHERE event_type = 'AGENT_OPERATION' ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
+    def record_agent_evaluation(self, *, run_id: str, status: str,
+                                checks_passed: int, checks_total: int,
+                                evaluation_digest: str) -> dict[str, Any]:
+        """Persist a privacy-minimized deterministic evaluation result."""
+        if status not in {"PASS", "FAIL"}:
+            raise ValueError("evaluation status must be PASS or FAIL")
+        if not 0 <= int(checks_passed) <= int(checks_total) or int(checks_total) < 1:
+            raise ValueError("invalid evaluation check counts")
+        if len(evaluation_digest) != 64:
+            raise ValueError("evaluation_digest must be a SHA-256 hex digest")
+        return self.append_event("AGENT_EVALUATION", {
+            "run_id": str(run_id), "status": status,
+            "checks_passed": int(checks_passed), "checks_total": int(checks_total),
+            "evaluation_digest": evaluation_digest,
+        })
+
+    def agent_model_benchmarks(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Return newest persisted model benchmark evidence."""
+        limit = max(1, min(int(limit), 500))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events WHERE event_type = 'AGENT_MODEL_BENCHMARK' ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
+    def agent_failures(self, limit: int = 50) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events WHERE event_type = 'AGENT_FAILURE' ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
+    def agent_evaluations(self, limit: int = 50) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT seq, event_id, occurred_at, payload_json, previous_hash, event_hash "
+                "FROM events WHERE event_type = 'AGENT_EVALUATION' ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [{**dict(row), "payload": json.loads(row["payload_json"])} for row in rows]
+
+    def agent_overview(self) -> dict[str, Any]:
+        """Return aggregate agent governance status without raw task or tool content."""
+        with self.connect() as db:
+            counts = db.execute(
+                "SELECT event_type, COUNT(*) AS total FROM events "
+                "WHERE event_type IN ('AGENT_OPERATION', 'AGENT_RUN_RECEIPT') GROUP BY event_type"
+            ).fetchall()
+            approvals = db.execute(
+                "SELECT json_extract(payload_json, '$.approval') AS approval, COUNT(*) AS total "
+                "FROM events WHERE event_type = 'AGENT_OPERATION' GROUP BY approval"
+            ).fetchall()
+            outcomes = db.execute(
+                "SELECT json_extract(payload_json, '$.status') AS status, COUNT(*) AS total "
+                "FROM events WHERE event_type = 'AGENT_OPERATION' GROUP BY status"
+            ).fetchall()
+            latest = db.execute(
+                "SELECT occurred_at, event_hash FROM events WHERE event_type = 'AGENT_OPERATION' "
+                "ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+            failure_rows = db.execute(
+                "SELECT json_extract(payload_json, '$.category') AS category, COUNT(*) AS total "
+                "FROM events WHERE event_type = 'AGENT_FAILURE' GROUP BY category"
+            ).fetchall()
+            evaluation_rows = db.execute(
+                "SELECT json_extract(payload_json, '$.status') AS status, COUNT(*) AS total "
+                "FROM events WHERE event_type = 'AGENT_EVALUATION' GROUP BY status"
+            ).fetchall()
+            latest_evaluation = db.execute(
+                "SELECT occurred_at, payload_json FROM events WHERE event_type = 'AGENT_EVALUATION' "
+                "ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+        verification = self.verify()
+        return {
+            "mode": "LOCAL_ONLY",
+            "registry_integrity": verification,
+            "operation_count": sum(int(row['total']) for row in counts if row['event_type'] == 'AGENT_OPERATION'),
+            "run_count": sum(int(row['total']) for row in counts if row['event_type'] == 'AGENT_RUN_RECEIPT'),
+            "approval_counts": {str(row['approval']): int(row['total']) for row in approvals},
+            "outcome_counts": {str(row['status']): int(row['total']) for row in outcomes},
+            "latest_operation": dict(latest) if latest else None,
+            "failure_counts": {str(row["category"]): int(row["total"]) for row in failure_rows},
+            "failure_total": sum(int(row["total"]) for row in failure_rows),
+            "evaluation_counts": {str(row["status"]): int(row["total"]) for row in evaluation_rows},
+            "evaluation_total": sum(int(row["total"]) for row in evaluation_rows),
+            "latest_evaluation": ({"occurred_at": latest_evaluation["occurred_at"],
+                                   "payload": json.loads(latest_evaluation["payload_json"])} if latest_evaluation else None),
+            "evaluation_status": "RECORDED" if latest_evaluation else "NOT_PERSISTED",
+            "model_status": "NOT_PROBED",
+        }
+
     def summary(self) -> dict[str, Any]:
         with self.connect() as db:
             event_count=db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
