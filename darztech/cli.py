@@ -173,6 +173,8 @@ def main():
     source_intelligence = agent_sub.add_parser("source-intelligence", help="Screen registered evidence for explicit conflicts, review age, and supersession labels")
     source_intelligence.add_argument("--stale-after-days", type=int, default=90)
     source_intelligence.add_argument("--limit", type=int, default=100)
+    evidence_impact = agent_sub.add_parser("evidence-impact", help="Map exact evidence dependencies and flag governance impact for human review")
+    evidence_impact.add_argument("--limit", type=int, default=500)
     origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
     origins_sub = origins_agent.add_subparsers(dest="origins_command", required=True)
     origins_sub.add_parser("assess", help="Assess source-origin declarations and exact duplicate content")
@@ -518,6 +520,11 @@ def main():
             result = EvidenceConflictCurrencyEngine(registry).assess(args.stale_after_days, args.limit)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
+        elif args.agent_command == "evidence-impact":
+            from .agent.evidence_impact import EvidenceImpactEngine
+            result = EvidenceImpactEngine(registry).assess(args.limit)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if result.get("status") == "HOLD" else 0
         elif args.agent_command == "origins":
             from .agent.source_origin import SourceOriginEngine
             engine = SourceOriginEngine(registry)
