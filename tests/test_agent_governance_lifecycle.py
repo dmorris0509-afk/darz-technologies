@@ -60,5 +60,33 @@ class GovernanceLifecycleTests(unittest.TestCase):
         self.assertEqual(report["evidence_review_states"][self.digest], "REVALIDATED")
         self.assertTrue(report["evidence_review_references_registered"])
 
+    def test_source_review_rechecks_bytes_and_separates_authority_from_integrity(self):
+        result = self.life.evidence_review(self.digest, "reviewer", "ACCEPT_FOR_CONTEXT",
+                                           "Useful for background context.")
+        details = __import__("json").loads(result["details_json"])
+        self.assertTrue(details["source_bytes_rechecked"])
+        self.assertFalse(details["source_authenticity_verified"])
+        self.assertFalse(details["source_authority_verified"])
+        self.assertFalse(details["source_truth_verified"])
+        self.assertEqual(self.life.assess()["evidence_review_states"][self.digest], "ACCEPT_FOR_CONTEXT")
+
+    def test_supporting_evidence_requires_explicit_authority_basis(self):
+        with self.assertRaisesRegex(ValueError, "authority_basis"):
+            self.life.evidence_review(self.digest, "reviewer", "ACCEPT_AS_SUPPORTING_EVIDENCE",
+                                      "Accepting as support.")
+        result = self.life.evidence_review(self.digest, "reviewer", "ACCEPT_AS_SUPPORTING_EVIDENCE",
+            "Accepting as support.", "Operator states this is a current published policy.")
+        details = __import__("json").loads(result["details_json"])
+        self.assertEqual(details["authority_basis"], "Operator states this is a current published policy.")
+        self.assertFalse(details["source_authority_verified"])
+
+    def test_source_review_holds_if_registered_bytes_are_tampered(self):
+        with self.registry.connect() as db:
+            row = db.execute("SELECT relative_path FROM evidence WHERE digest=?", (self.digest,)).fetchone()
+        target = self.registry.evidence_dir / row["relative_path"]
+        target.write_bytes(b"tampered evidence")
+        with self.assertRaisesRegex(RuntimeError, "registry integrity|do not match"):
+            self.life.evidence_review(self.digest, "reviewer", "REVIEW_REQUIRED", "Digest mismatch.")
+
 if __name__ == "__main__":
     unittest.main()

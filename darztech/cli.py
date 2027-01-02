@@ -166,7 +166,7 @@ def main():
     ls = lifecycle_sub.add_parser("succession")
     ls.add_argument("authority_id"); ls.add_argument("successor_person"); ls.add_argument("successor_role"); ls.add_argument("source_digest"); ls.add_argument("--actor", required=True); ls.add_argument("--reason", required=True)
     le = lifecycle_sub.add_parser("evidence-review")
-    le.add_argument("source_digest"); le.add_argument("outcome", choices=["REVALIDATED", "REVIEW_REQUIRED", "SUPERSEDED"]); le.add_argument("--actor", required=True); le.add_argument("--note", required=True)
+    le.add_argument("source_digest"); le.add_argument("outcome", choices=["REVALIDATED", "REVIEW_REQUIRED", "SUPERSEDED", "ACCEPT_FOR_CONTEXT", "ACCEPT_AS_SUPPORTING_EVIDENCE", "REJECT"]); le.add_argument("--actor", required=True); le.add_argument("--note", required=True); le.add_argument("--authority-basis", default="")
     lifecycle_sub.add_parser("assess"); lifecycle_sub.add_parser("list")
     lifecycle_agent = agent_sub.add_parser("lifecycle", help="Assess evidence, claim, origin, and knowledge lifecycle state")
     lifecycle_agent.add_argument("--stale-after-days", type=int, default=90)
@@ -474,7 +474,7 @@ def main():
             elif args.lifecycle_command == "succession":
                 result = engine.succession(args.authority_id, args.successor_person, args.successor_role, args.source_digest, args.actor, args.reason)
             elif args.lifecycle_command == "evidence-review":
-                result = engine.evidence_review(args.source_digest, args.actor, args.outcome, args.note)
+                result = engine.evidence_review(args.source_digest, args.actor, args.outcome, args.note, args.authority_basis)
             elif args.lifecycle_command == "list":
                 result = engine.list_records()
             else:
