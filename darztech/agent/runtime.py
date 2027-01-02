@@ -87,7 +87,8 @@ class AgentRuntime:
     """Bounded tool loop with explicit approvals, optional memory, and hashed traces."""
     def __init__(self, model: Model, tools: ToolRegistry, registry: Registry | None = None,
                  max_steps: int = 6, memory: MemoryStore | None = None,
-                 memory_limit: int = 5, max_model_retries: int = 1) -> None:
+                 memory_limit: int = 5, max_model_retries: int = 1,
+                 execution_firewall: Callable[[ToolSpec, dict[str, Any], str], bool] | None = None) -> None:
         if not 1 <= max_steps <= 25:
             raise ValueError("max_steps must be between 1 and 25")
         if not 1 <= memory_limit <= 20:
@@ -97,6 +98,7 @@ class AgentRuntime:
         self.model, self.tools, self.registry = model, tools, registry
         self.max_steps, self.memory, self.memory_limit = max_steps, memory, memory_limit
         self.max_model_retries = max_model_retries
+        self.execution_firewall = execution_firewall
 
     def run(self, task: str, approved_tools: set[str] | None = None,
             approval_handler: Callable[[ToolSpec, dict[str, Any]], bool] | None = None) -> dict[str, Any]:
@@ -166,7 +168,7 @@ class AgentRuntime:
                                     step, receipts, retrieved, traces, failures)
             name, arguments = call["name"], call.get("arguments", {})
             spec = self.tools.get(name)
-            call_approved = name in approved
+            call_approved = name in approved and self.execution_firewall is None
             approval_state = ("DENIED" if spec is None else
                               "NOT_REQUIRED" if not spec.requires_approval else
                               "PREAPPROVED" if call_approved else "DENIED")
@@ -178,6 +180,17 @@ class AgentRuntime:
                 approval_state = "APPROVED" if call_approved else "DENIED"
             argument_digest = hashlib.sha256(canonical(arguments).encode("utf-8")).hexdigest() if isinstance(arguments, dict) else None
             try:
+                # Optional institutional authorization is an additional gate, never a
+                # substitute for the existing exact per-action human approval.
+                if spec is not None and spec.requires_approval and self.execution_firewall is not None:
+                    if not call_approved:
+                        raise PermissionError("explicit per-action approval is required before the execution firewall")
+                    try:
+                        firewall_pass = self.execution_firewall(spec, arguments, argument_digest or "") is True
+                    except Exception:
+                        firewall_pass = False
+                    if not firewall_pass:
+                        raise PermissionError("institutional execution authorization firewall denied or could not verify this exact action")
                 result = self.tools.invoke(name, arguments, approved | ({name} if call_approved else set()))
                 receipt = {"step": step, "tool": name, "status": "EXECUTED", "result": result}
                 operation_status = "EXECUTED"
