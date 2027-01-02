@@ -74,3 +74,7 @@ Source is publicly viewable for inspection. No open-source license is granted at
 ## Agent runtime v0.1
 
 A first offline agent-runtime slice is available in `darztech/agent/`. It provides a deterministic scripted model adapter, explicit tool allow-list, argument validation, bounded execution loop, fail-closed approval checks, and hash-linked run receipts. It also supports local SQLite memory notes with keyword retrieval, hashed execution traces, and deterministic policy evaluation. It has no third-party dependencies and does not call an external model provider. See [Agent Runtime v0.1](docs/AGENT_RUNTIME_V0_1.md) for usage and limitations.
+
+## Independent identity assertion verification v5.8
+
+The issuer authorization boundary can verify externally signed Ed25519 identity assertions against explicitly pinned provider public keys, one-use challenges, enrollment bindings, and short-lived receipts. No provider is currently connected or trusted. See [Identity Authentication v5.8](docs/IDENTITY_AUTHENTICATION_V5_8.md) for the trust model, CLI, assertion schema, and limitations.

@@ -98,11 +98,8 @@ class IssuerEnrollmentTests(unittest.TestCase):
         record = self.request()
         self.enrollment.review(record["enrollment_id"], "APPROVE", "reviewer-b", "reviewed")
         digest = hashlib.sha256(b"exact arguments").hexdigest()
-        credential = self.keys.issue_credential("issuer-a", "publish", digest)
-        self.assertEqual(credential["payload"]["enrollment_id"], record["enrollment_id"])
-        result = self.keys.verify_and_consume(credential, "publish", digest)
-        self.assertEqual(result["status"], "HOLD")
-        self.assertEqual(result["reason"], "required_authorization_claim_missing")
+        with self.assertRaises(PermissionError):
+            self.keys.issue_credential("issuer-a", "publish", digest)
 
     def test_enrollment_metadata_tampering_is_detected(self):
         self.request()

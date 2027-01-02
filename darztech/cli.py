@@ -205,6 +205,18 @@ def main():
     issuer_enrollment_status.add_argument("enrollment_id"); issuer_enrollment_status.add_argument("action", choices=["SUSPEND", "REVOKE"])
     issuer_enrollment_status.add_argument("--actor", required=True); issuer_enrollment_status.add_argument("--note", required=True)
     issuer_enrollment_sub.add_parser("list", help="List issuer enrollment metadata")
+    identity_auth = agent_sub.add_parser("identity-auth", help="Verify externally signed Ed25519 identity assertions for enrolled issuers")
+    identity_sub = identity_auth.add_subparsers(dest="identity_command", required=True)
+    identity_provider = identity_sub.add_parser("register-provider", help="Pin an external identity provider Ed25519 public key against registered evidence")
+    identity_provider.add_argument("provider_id"); identity_provider.add_argument("public_key_hex")
+    identity_provider.add_argument("evidence_digest"); identity_provider.add_argument("--registered-by", required=True)
+    identity_sub.add_parser("list-providers", help="List pinned identity provider metadata")
+    identity_revoke = identity_sub.add_parser("revoke-provider", help="Revoke a pinned identity provider trust anchor")
+    identity_revoke.add_argument("provider_id"); identity_revoke.add_argument("--actor", required=True); identity_revoke.add_argument("--note", required=True)
+    identity_challenge = identity_sub.add_parser("challenge", help="Create a short-lived identity challenge for an enrolled issuer")
+    identity_challenge.add_argument("enrollment_id"); identity_challenge.add_argument("provider_id")
+    identity_verify = identity_sub.add_parser("verify", help="Verify an identity provider's signed assertion JSON file")
+    identity_verify.add_argument("assertion_file")
     evidence_standards = agent_sub.add_parser("evidence-standards", help="List and assess profile-based institutional evidence acceptance criteria")
     standards_sub = evidence_standards.add_subparsers(dest="standards_command", required=True)
     standards_sub.add_parser("list", help="List built-in evidence acceptance profiles")
@@ -306,6 +318,28 @@ def main():
                 report = manager.rotate(args.issuer_id)
             else:
                 report = manager.revoke(args.issuer_id, args.key_id)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0
+        elif args.agent_command == "identity-auth":
+            from pathlib import Path
+            from .agent.issuer_key_management import IssuerKeyManager, MacOSKeychainSecretStore
+            from .agent.identity_authentication import IdentityAssertionVerifier
+            manager = IssuerKeyManager(registry, MacOSKeychainSecretStore())
+            identity = IdentityAssertionVerifier(registry, manager)
+            if args.identity_command == "register-provider":
+                try:
+                    public_key = bytes.fromhex(args.public_key_hex)
+                except ValueError as exc:
+                    raise ValueError("public_key_hex must be hexadecimal") from exc
+                report = identity.register_provider(args.provider_id, public_key, args.evidence_digest, args.registered_by)
+            elif args.identity_command == "list-providers":
+                report = {"providers": identity.list_providers()}
+            elif args.identity_command == "challenge":
+                report = identity.create_challenge(args.enrollment_id, args.provider_id)
+            elif args.identity_command == "revoke-provider":
+                report = identity.revoke_provider(args.provider_id, args.actor, args.note)
+            else:
+                report = identity.verify_assertion(json.loads(Path(args.assertion_file).read_text(encoding="utf-8")))
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0
         elif args.agent_command == "issuer-enrollment":

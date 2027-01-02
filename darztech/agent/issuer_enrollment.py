@@ -222,12 +222,20 @@ class InstitutionalIssuerEnrollment:
     def issue_credential(self, issuer_id: str, tool: str, argument_digest: str,
                          ttl_seconds: int = 120) -> dict[str, Any]:
         binding = self.authorize_issuance(issuer_id, tool)
-        # Identity remains unauthenticated. Existing verifier therefore fails closed.
+        from .identity_authentication import IdentityAssertionVerifier
+        identity = IdentityAssertionVerifier(self.registry, self.key_manager)
+        receipt = identity.current_receipt(binding["enrollment_id"])
+        key_records = [r for r in self.key_manager.list_keys(issuer_id)
+                       if r["key_id"] == binding["key_id"] and r["status"] == "ACTIVE"]
+        if receipt is None or len(key_records) != 1 or receipt["key_fingerprint"] != key_records[0]["fingerprint"]:
+            raise PermissionError("a current independently signed identity assertion is required")
         keys = self.key_manager.active_keys()
         from .authorization_credentials import SignedAuthorizationCredentials
         signer = SignedAuthorizationCredentials(self.registry, keys)
         return signer.issue(
             issuer_id, keys[issuer_id], tool, argument_digest,
-            identity_authenticated=False, authority_verified=True, evidence_verified=True,
+            identity_authenticated=True, authority_verified=True, evidence_verified=True,
             enrollment_id=binding["enrollment_id"], authority_id=binding["authority_id"],
-            authority_evidence_digest=binding["evidence_digest"], ttl_seconds=ttl_seconds)
+            authority_evidence_digest=binding["evidence_digest"],
+            identity_receipt_id=receipt["receipt_id"],
+            identity_assertion_digest=receipt["assertion_digest"], ttl_seconds=ttl_seconds)

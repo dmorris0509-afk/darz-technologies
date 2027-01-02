@@ -24,13 +24,10 @@ class SignedAuthorizationCredentialTests(unittest.TestCase):
             "authority_verified": True, "evidence_verified": True,
             "enrollment_id": "IEN-TEST0001", "authority_id": "AUTH-TEST0001",
             "authority_evidence_digest": "a" * 64,
+            "identity_receipt_id": "IAR-TEST0001", "identity_assertion_digest": "b" * 64,
         }
         options.update(overrides)
         return self.credentials.issue(**options)
-
-    def test_identity_cannot_be_asserted_by_caller(self):
-        with self.assertRaises(PermissionError):
-            self.issue(identity_authenticated=True)
 
     def test_signed_enrollment_bound_credential_fails_closed_without_identity_authentication(self):
         credential = self.issue()
@@ -68,7 +65,8 @@ class SignedAuthorizationCredentialTests(unittest.TestCase):
             self.credentials.issue("test-issuer", b"X" * 32, "publish", self.digest,
                 identity_authenticated=False, authority_verified=True, evidence_verified=True,
                 enrollment_id="IEN-TEST0001", authority_id="AUTH-TEST0001",
-                authority_evidence_digest="a" * 64)
+                authority_evidence_digest="a" * 64, identity_receipt_id="IAR-TEST0001",
+                identity_assertion_digest="b" * 64)
         with self.assertRaises(ValueError):
             self.issue(ttl_seconds=301)
         with self.assertRaises(ValueError):

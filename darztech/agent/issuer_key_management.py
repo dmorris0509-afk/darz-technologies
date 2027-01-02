@@ -291,6 +291,13 @@ class IssuerKeyManager:
                     or payload.get("authority_id") != binding["authority_id"]
                     or payload.get("authority_evidence_digest") != binding["evidence_digest"]):
                 return {"status": "HOLD", "reason": "issuer_enrollment_binding_mismatch"}
+            from .identity_authentication import IdentityAssertionVerifier
+            identity = IdentityAssertionVerifier(self.registry, self)
+            receipt = identity.current_receipt(binding["enrollment_id"])
+            if (receipt is None or payload.get("identity_authenticated") is not True
+                    or payload.get("identity_receipt_id") != receipt["receipt_id"]
+                    or payload.get("identity_assertion_digest") != receipt["assertion_digest"]):
+                return {"status": "HOLD", "reason": "current_independent_identity_assertion_required"}
             verifier = SignedAuthorizationCredentials(self.registry, keys)
             return verifier.verify_and_consume(credential, tool, argument_digest)
         except Exception:

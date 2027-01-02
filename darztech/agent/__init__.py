@@ -7,8 +7,9 @@ from .execution_firewall import ExecutionAuthorizationFirewall
 from .authorization_credentials import SignedAuthorizationCredentials
 from .issuer_key_management import IssuerKeyManager, MacOSKeychainSecretStore
 from .issuer_enrollment import InstitutionalIssuerEnrollment
+from .identity_authentication import IdentityAssertionVerifier, Ed25519Verifier
 
-__all__ = ["IssuerKeyManager", "MacOSKeychainSecretStore", "InstitutionalIssuerEnrollment", "SignedAuthorizationCredentials", "ExecutionAuthorizationFirewall", "AgentRuntime", "EvaluationCase", "EvaluationEngine", "MemoryStore", "OllamaModel",
+__all__ = ["IssuerKeyManager", "MacOSKeychainSecretStore", "InstitutionalIssuerEnrollment", "IdentityAssertionVerifier", "Ed25519Verifier", "SignedAuthorizationCredentials", "ExecutionAuthorizationFirewall", "AgentRuntime", "EvaluationCase", "EvaluationEngine", "MemoryStore", "OllamaModel",
            "ScriptedModel", "ToolRegistry", "ToolSpec"]
 
 from .regression import run_regression_suite

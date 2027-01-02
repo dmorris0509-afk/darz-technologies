@@ -45,9 +45,10 @@ class SignedAuthorizationCredentials:
     def issue(self, issuer_id: str, key: bytes, tool: str, argument_digest: str,
               *, identity_authenticated: bool, authority_verified: bool,
               evidence_verified: bool, enrollment_id: str, authority_id: str,
-              authority_evidence_digest: str, decision: str = "APPROVE",
+              authority_evidence_digest: str, identity_receipt_id: str,
+              identity_assertion_digest: str, decision: str = "APPROVE",
               ttl_seconds: int = 120) -> dict[str, Any]:
-        """Sign only an enrollment-bound credential; identity remains unverified."""
+        """Sign an enrollment-bound credential with a referenced identity receipt."""
         if self.keys.get(issuer_id) != key:
             raise PermissionError("issuer key is not configured as trusted")
         if not isinstance(tool, str) or not tool.strip() or len(tool) > 120:
@@ -60,13 +61,23 @@ class SignedAuthorizationCredentials:
             raise ValueError("decision must be APPROVE, REJECT, or ESCALATE")
         if any(type(v) is not bool for v in (identity_authenticated, authority_verified, evidence_verified)):
             raise ValueError("verification claims must be booleans")
-        if identity_authenticated is not False:
-            raise PermissionError("no independent identity authenticator is connected; identity cannot be asserted")
+        if type(identity_authenticated) is not bool:
+            raise ValueError("identity_authenticated must be a boolean")
+        if not isinstance(identity_receipt_id, str) or not identity_receipt_id.strip():
+            raise ValueError("verified identity receipt ID is required")
+        if (not isinstance(identity_assertion_digest, str) or len(identity_assertion_digest) != 64
+                or any(c not in "0123456789abcdef" for c in identity_assertion_digest)):
+            raise ValueError("identity assertion digest must be lowercase SHA-256")
         if not all(isinstance(v, str) and v.strip() for v in (enrollment_id, authority_id)):
             raise ValueError("current issuer enrollment and authority IDs are required")
         if (not isinstance(authority_evidence_digest, str) or len(authority_evidence_digest) != 64
                 or any(c not in "0123456789abcdef" for c in authority_evidence_digest)):
             raise ValueError("authority_evidence_digest must be a lowercase SHA-256 digest")
+        if not isinstance(identity_receipt_id, str) or not identity_receipt_id.strip():
+            raise ValueError("identity_receipt_id is required")
+        if (not isinstance(identity_assertion_digest, str) or len(identity_assertion_digest) != 64
+                or any(c not in "0123456789abcdef" for c in identity_assertion_digest)):
+            raise ValueError("identity_assertion_digest must be a lowercase SHA-256 digest")
         issued = datetime.now(timezone.utc).replace(microsecond=0)
         payload = {
             "version": self.VERSION,
@@ -75,6 +86,8 @@ class SignedAuthorizationCredentials:
             "enrollment_id": enrollment_id,
             "authority_id": authority_id,
             "authority_evidence_digest": authority_evidence_digest,
+            "identity_receipt_id": identity_receipt_id,
+            "identity_assertion_digest": identity_assertion_digest,
             "nonce": uuid.uuid4().hex,
             "tool": tool,
             "argument_digest": argument_digest,
@@ -100,7 +113,8 @@ class SignedAuthorizationCredentials:
             return {"status": "HOLD", "reason": "invalid_credential_shape"}
         required = {
             "version", "credential_id", "issuer_id", "enrollment_id", "authority_id",
-            "authority_evidence_digest", "nonce", "tool",
+            "authority_evidence_digest", "identity_receipt_id", "identity_assertion_digest",
+            "nonce", "tool",
             "argument_digest", "decision", "identity_authenticated",
             "authority_verified", "evidence_verified",
             "explicit_action_approval_required", "issued_at", "expires_at",
