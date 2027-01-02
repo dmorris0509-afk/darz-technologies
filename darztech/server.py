@@ -35,6 +35,24 @@ def make_handler(registry: Registry):
                     return self.send_json(200, {"version": "3.7", "packages": [], "reviews": [],
                         "review_integrity": {"status": "HOLD", "issues": ["WORKSPACE_UNAVAILABLE"]},
                         "execution_authorized": False, "source_content_exposed": False})
+            if path=="/api/governance/operating-system":
+                try:
+                    from .agent.governance_operating_system import GovernanceOperatingSystem
+                    engine = GovernanceOperatingSystem(registry)
+                    drafts = engine.list_drafts()
+                    summaries = [{"draft_id": x["draft_id"], "draft_type": x["draft_type"],
+                        "payload_digest": x["payload_digest"], "author": x["author"],
+                        "status": x["status"], "decision": x.get("decision"),
+                        "reviewer": x.get("reviewer"), "registered_id": x.get("registered_id"),
+                        "registered_version": x.get("registered_version"), "recorded_at": x["recorded_at"]}
+                        for x in drafts]
+                    return self.send_json(200, {"status": "PASS", "drafts": summaries,
+                        "assessment": engine.assess(), "draft_content_exposed": False,
+                        "execution_authorized": False})
+                except Exception:
+                    return self.send_json(200, {"status": "HOLD", "drafts": [],
+                        "issues": ["ASSESSMENT_UNAVAILABLE"], "draft_content_exposed": False,
+                        "execution_authorized": False})
             if path=="/api/governance/institutional-readiness":
                 try:
                     from .agent.institutional_readiness import InstitutionalReadinessEngine
