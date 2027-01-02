@@ -38,7 +38,7 @@ class DecisionTraceabilityEngine:
         conflict_engine.list_declarations(500)
         lifecycle_engine.list_records(500)
         if self.registry.verify().get("overall") != "PASS" or governance["status"] != "PASS" or constitutional["status"] != "PASS":
-            return {"engine": "DAR-Z Constitutional Decision Traceability", "version": "3.3",
+            return {"engine": "DAR-Z Constitutional Decision Traceability", "version": "3.4",
                     "status": "HOLD", "issues": ["INTEGRITY_NOT_PASS"], "execution_authorized": False}
         with self.registry.connect() as db:
             row = db.execute("SELECT * FROM governance_decisions WHERE receipt_id=?", (receipt_id.strip(),)).fetchone()
@@ -102,7 +102,25 @@ class DecisionTraceabilityEngine:
             and c["status"] == "DECLARED" and c["source_digest"] in evidence
             and c["recorded_at"] <= decision_time
             and c["scope"].casefold() in {"*", "all", receipt["policy_id"].casefold()}]
+        dossier_context = {"links": [], "dossiers": [], "human_reviews": [],
+                          "integrity": "NOT_AVAILABLE", "execution_authorized": False}
+        try:
+            from .dossier_review_workspace import DossierReviewWorkspace
+            workspace = DossierReviewWorkspace(self.registry)
+            workspace_data = workspace.list()
+            linked = [x for x in workspace_data.get("decision_links", [])
+                      if x.get("decision_receipt_id") == receipt["receipt_id"]]
+            linked_ids = {x["dossier_id"] for x in linked}
+            dossier_context = {
+                "links": linked,
+                "dossiers": [x for x in workspace_data.get("dossiers", []) if x.get("dossier_id") in linked_ids],
+                "human_reviews": [x for x in workspace_data.get("reviews", []) if x.get("dossier_id") in linked_ids],
+                "integrity": workspace_data.get("review_integrity", {}).get("status", "UNKNOWN"),
+                "execution_authorized": False}
+        except Exception:
+            dossier_context["integrity"] = "HOLD"
         issues = []
+        if dossier_context["integrity"] == "HOLD": issues.append("DOSSIER_LINKAGE_INTEGRITY_HOLD")
         if charter is None: issues.append("NO_MATCHING_CHARTER_POLICY_LINK")
         if policy["source_digest"] not in evidence: issues.append("POLICY_SOURCE_EVIDENCE_MISSING")
         if policy_lifecycle != "ACTIVE": issues.append("POLICY_NOT_ACTIVE")
@@ -110,7 +128,7 @@ class DecisionTraceabilityEngine:
         if matching_conflicts: issues.append("DECLARED_APPROVER_CONFLICT_PRESENT")
         if receipt["decision"] != "APPROVE": issues.append("DECISION_NOT_APPROVAL")
         report = {
-            "engine": "DAR-Z Constitutional Decision Traceability", "version": "3.3",
+            "engine": "DAR-Z Constitutional Decision Traceability", "version": "3.4",
             "status": "TRACEABLE_FOR_HUMAN_REVIEW" if not issues else "TRACE_GAPS",
             "receipt": {"receipt_id": receipt["receipt_id"], "decision": receipt["decision"],
                         "approver": receipt["approver"], "approver_role": receipt["approver_role"],
@@ -121,6 +139,7 @@ class DecisionTraceabilityEngine:
                 "category": policy["category"], "source_digest": policy["source_digest"],
                 "lifecycle_state": policy_lifecycle},
             "decision_assurance": assessment,
+            "institutional_dossier_context": dossier_context,
             "authority_links": [{"authority_id": a["authority_id"], "source_digest": a["source_digest"],
                 "valid_from": a["valid_from"], "expires_at": a["expires_at"]} for a in matching_authorities],
             "conflict_declarations": [{"conflict_id": c["conflict_id"], "source_digest": c["source_digest"],
