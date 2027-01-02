@@ -177,6 +177,12 @@ def main():
     evidence_impact.add_argument("--limit", type=int, default=500)
     trust_boundary = agent_sub.add_parser("trust-boundary", help="Assess evidence integrity, provenance, review, authority and admissibility boundaries")
     trust_boundary.add_argument("--limit", type=int, default=500)
+    evidence_standards = agent_sub.add_parser("evidence-standards", help="List and assess profile-based institutional evidence acceptance criteria")
+    standards_sub = evidence_standards.add_subparsers(dest="standards_command", required=True)
+    standards_sub.add_parser("list", help="List built-in evidence acceptance profiles")
+    standards_assess = standards_sub.add_parser("assess", help="Assess registered evidence against a use-case profile")
+    standards_assess.add_argument("profile_id", choices=["CONTEXT_RESEARCH", "GOVERNANCE_SUPPORT", "HIGH_IMPACT_DECISION"])
+    standards_assess.add_argument("--limit", type=int, default=500)
     revalidation_agent = agent_sub.add_parser("evidence-revalidation", help="Open and review human evidence-dependency impact cases")
     revalidation_sub = revalidation_agent.add_subparsers(dest="revalidation_command", required=True)
     revalidation_open = revalidation_sub.add_parser("open", help="Open cases for exact dependencies affected by source lifecycle outcomes")
@@ -532,6 +538,12 @@ def main():
             result = EvidenceConflictCurrencyEngine(registry).assess(args.stale_after_days, args.limit)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
+        elif args.agent_command == "evidence-standards":
+            from .agent.evidence_acceptance_matrix import EvidenceAcceptanceMatrix
+            engine = EvidenceAcceptanceMatrix(registry)
+            result = engine.profiles() if args.standards_command == "list" else engine.assess(args.profile_id, args.limit)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if isinstance(result, dict) and result.get("status") == "HOLD" else 0
         elif args.agent_command == "trust-boundary":
             from .agent.evidence_trust_boundary import EvidenceTrustBoundaryEngine
             result = EvidenceTrustBoundaryEngine(registry).assess(args.limit)
