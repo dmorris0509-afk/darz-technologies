@@ -177,6 +177,11 @@ def main():
     evidence_impact.add_argument("--limit", type=int, default=500)
     trust_boundary = agent_sub.add_parser("trust-boundary", help="Assess evidence integrity, provenance, review, authority and admissibility boundaries")
     trust_boundary.add_argument("--limit", type=int, default=500)
+    evidence_dossier = agent_sub.add_parser("evidence-dossier", help="Build an auditable evidence dossier for a human institutional decision")
+    evidence_dossier.add_argument("question")
+    evidence_dossier.add_argument("--required-topic", action="append", default=[])
+    evidence_dossier.add_argument("--profile", choices=["CONTEXT_RESEARCH", "GOVERNANCE_SUPPORT", "HIGH_IMPACT_DECISION"], default="GOVERNANCE_SUPPORT")
+    evidence_dossier.add_argument("--limit", type=int, default=100)
     evidence_standards = agent_sub.add_parser("evidence-standards", help="List and assess profile-based institutional evidence acceptance criteria")
     standards_sub = evidence_standards.add_subparsers(dest="standards_command", required=True)
     standards_sub.add_parser("list", help="List built-in evidence acceptance profiles")
@@ -538,6 +543,12 @@ def main():
             result = EvidenceConflictCurrencyEngine(registry).assess(args.stale_after_days, args.limit)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
+        elif args.agent_command == "evidence-dossier":
+            from .agent.institutional_evidence_dossier import InstitutionalEvidenceDossier
+            result = InstitutionalEvidenceDossier(registry).build(
+                args.question, args.required_topic, args.profile, args.limit)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if result.get("status") == "HOLD" else 0
         elif args.agent_command == "evidence-standards":
             from .agent.evidence_acceptance_matrix import EvidenceAcceptanceMatrix
             engine = EvidenceAcceptanceMatrix(registry)
