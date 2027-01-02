@@ -269,22 +269,11 @@ class IssuerKeyManager:
         return active
 
     def issue_credential(self, issuer_id: str, tool: str, argument_digest: str,
-                         *, identity_authenticated: bool, authority_verified: bool,
-                         evidence_verified: bool, decision: str = "APPROVE",
-                         ttl_seconds: int = 120) -> dict[str, Any]:
-        """Sign one exact-action credential using the issuer's active Keychain key."""
-        keys = self.active_keys()
-        key = keys.get(issuer_id)
-        if key is None:
-            raise PermissionError("issuer has no active trusted Keychain key")
-        signer = SignedAuthorizationCredentials(self.registry, keys)
-        return signer.issue(
-            issuer_id, key, tool, argument_digest,
-            identity_authenticated=identity_authenticated,
-            authority_verified=authority_verified,
-            evidence_verified=evidence_verified,
-            decision=decision, ttl_seconds=ttl_seconds,
-        )
+                         *, ttl_seconds: int = 120) -> dict[str, Any]:
+        """Issue only through a currently reviewed evidence-bound enrollment."""
+        from .issuer_enrollment import InstitutionalIssuerEnrollment
+        enrollment = InstitutionalIssuerEnrollment(self.registry, self)
+        return enrollment.issue_credential(issuer_id, tool, argument_digest, ttl_seconds)
 
     def verify_and_consume(self, credential: dict[str, Any], tool: str,
                            argument_digest: str) -> dict[str, Any]:
@@ -292,6 +281,16 @@ class IssuerKeyManager:
             keys = self.active_keys()
             if not keys:
                 return {"status": "HOLD", "reason": "no_active_trusted_issuer_keys"}
+            if not isinstance(credential, dict) or not isinstance(credential.get("payload"), dict):
+                return {"status": "HOLD", "reason": "invalid_credential_shape"}
+            payload = credential["payload"]
+            from .issuer_enrollment import InstitutionalIssuerEnrollment
+            enrollment = InstitutionalIssuerEnrollment(self.registry, self)
+            binding = enrollment.authorize_issuance(payload.get("issuer_id"), tool)
+            if (payload.get("enrollment_id") != binding["enrollment_id"]
+                    or payload.get("authority_id") != binding["authority_id"]
+                    or payload.get("authority_evidence_digest") != binding["evidence_digest"]):
+                return {"status": "HOLD", "reason": "issuer_enrollment_binding_mismatch"}
             verifier = SignedAuthorizationCredentials(self.registry, keys)
             return verifier.verify_and_consume(credential, tool, argument_digest)
         except Exception:

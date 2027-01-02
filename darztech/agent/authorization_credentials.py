@@ -44,9 +44,10 @@ class SignedAuthorizationCredentials:
 
     def issue(self, issuer_id: str, key: bytes, tool: str, argument_digest: str,
               *, identity_authenticated: bool, authority_verified: bool,
-              evidence_verified: bool, decision: str = "APPROVE",
+              evidence_verified: bool, enrollment_id: str, authority_id: str,
+              authority_evidence_digest: str, decision: str = "APPROVE",
               ttl_seconds: int = 120) -> dict[str, Any]:
-        """Create a credential. Caller is responsible for issuer-side authorization."""
+        """Sign only an enrollment-bound credential; identity remains unverified."""
         if self.keys.get(issuer_id) != key:
             raise PermissionError("issuer key is not configured as trusted")
         if not isinstance(tool, str) or not tool.strip() or len(tool) > 120:
@@ -59,11 +60,21 @@ class SignedAuthorizationCredentials:
             raise ValueError("decision must be APPROVE, REJECT, or ESCALATE")
         if any(type(v) is not bool for v in (identity_authenticated, authority_verified, evidence_verified)):
             raise ValueError("verification claims must be booleans")
+        if identity_authenticated is not False:
+            raise PermissionError("no independent identity authenticator is connected; identity cannot be asserted")
+        if not all(isinstance(v, str) and v.strip() for v in (enrollment_id, authority_id)):
+            raise ValueError("current issuer enrollment and authority IDs are required")
+        if (not isinstance(authority_evidence_digest, str) or len(authority_evidence_digest) != 64
+                or any(c not in "0123456789abcdef" for c in authority_evidence_digest)):
+            raise ValueError("authority_evidence_digest must be a lowercase SHA-256 digest")
         issued = datetime.now(timezone.utc).replace(microsecond=0)
         payload = {
             "version": self.VERSION,
             "credential_id": "EAC-" + uuid.uuid4().hex,
             "issuer_id": issuer_id,
+            "enrollment_id": enrollment_id,
+            "authority_id": authority_id,
+            "authority_evidence_digest": authority_evidence_digest,
             "nonce": uuid.uuid4().hex,
             "tool": tool,
             "argument_digest": argument_digest,
@@ -88,13 +99,19 @@ class SignedAuthorizationCredentials:
         if not isinstance(payload, dict) or not isinstance(signature, str):
             return {"status": "HOLD", "reason": "invalid_credential_shape"}
         required = {
-            "version", "credential_id", "issuer_id", "nonce", "tool",
+            "version", "credential_id", "issuer_id", "enrollment_id", "authority_id",
+            "authority_evidence_digest", "nonce", "tool",
             "argument_digest", "decision", "identity_authenticated",
             "authority_verified", "evidence_verified",
             "explicit_action_approval_required", "issued_at", "expires_at",
         }
         if set(payload) != required or payload.get("version") != self.VERSION:
             return {"status": "HOLD", "reason": "unsupported_or_incomplete_payload"}
+        if (not all(isinstance(payload.get(k), str) and payload[k]
+                    for k in ("enrollment_id", "authority_id"))
+                or not isinstance(payload.get("authority_evidence_digest"), str)
+                or len(payload["authority_evidence_digest"]) != 64):
+            return {"status": "HOLD", "reason": "invalid_enrollment_binding"}
         key = self.keys.get(payload.get("issuer_id"))
         if key is None or not hmac.compare_digest(self._signature(payload, key), signature):
             return {"status": "HOLD", "reason": "signature_invalid_or_issuer_untrusted"}

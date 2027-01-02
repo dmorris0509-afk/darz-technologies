@@ -193,6 +193,18 @@ def main():
     issuer_keys_revoke = issuer_keys_sub.add_parser("revoke", help="Revoke an active issuer key and delete its Keychain secret")
     issuer_keys_revoke.add_argument("issuer_id")
     issuer_keys_revoke.add_argument("key_id")
+    issuer_enrollment = agent_sub.add_parser("issuer-enrollment", help="Enroll issuer keys against evidence-backed authority with separate human review")
+    issuer_enrollment_sub = issuer_enrollment.add_subparsers(dest="issuer_enrollment_command", required=True)
+    issuer_enrollment_request = issuer_enrollment_sub.add_parser("request", help="Create a pending evidence-bound issuer enrollment")
+    issuer_enrollment_request.add_argument("issuer_id"); issuer_enrollment_request.add_argument("key_id"); issuer_enrollment_request.add_argument("authority_id")
+    issuer_enrollment_request.add_argument("--tool", action="append", required=True); issuer_enrollment_request.add_argument("--requested-by", required=True)
+    issuer_enrollment_review = issuer_enrollment_sub.add_parser("review", help="Approve or reject a pending enrollment; reviewer must differ from requester")
+    issuer_enrollment_review.add_argument("enrollment_id"); issuer_enrollment_review.add_argument("decision", choices=["APPROVE", "REJECT"])
+    issuer_enrollment_review.add_argument("--reviewer", required=True); issuer_enrollment_review.add_argument("--note", required=True)
+    issuer_enrollment_status = issuer_enrollment_sub.add_parser("status", help="Suspend or revoke an enrolled issuer")
+    issuer_enrollment_status.add_argument("enrollment_id"); issuer_enrollment_status.add_argument("action", choices=["SUSPEND", "REVOKE"])
+    issuer_enrollment_status.add_argument("--actor", required=True); issuer_enrollment_status.add_argument("--note", required=True)
+    issuer_enrollment_sub.add_parser("list", help="List issuer enrollment metadata")
     evidence_standards = agent_sub.add_parser("evidence-standards", help="List and assess profile-based institutional evidence acceptance criteria")
     standards_sub = evidence_standards.add_subparsers(dest="standards_command", required=True)
     standards_sub.add_parser("list", help="List built-in evidence acceptance profiles")
@@ -294,6 +306,21 @@ def main():
                 report = manager.rotate(args.issuer_id)
             else:
                 report = manager.revoke(args.issuer_id, args.key_id)
+            print(json.dumps(report, indent=2, ensure_ascii=False))
+            return 0
+        elif args.agent_command == "issuer-enrollment":
+            from .agent.issuer_key_management import IssuerKeyManager, MacOSKeychainSecretStore
+            from .agent.issuer_enrollment import InstitutionalIssuerEnrollment
+            manager = IssuerKeyManager(registry, MacOSKeychainSecretStore())
+            enrollment = InstitutionalIssuerEnrollment(registry, manager)
+            if args.issuer_enrollment_command == "request":
+                report = enrollment.enroll(args.issuer_id, args.key_id, args.authority_id, args.tool, args.requested_by)
+            elif args.issuer_enrollment_command == "review":
+                report = enrollment.review(args.enrollment_id, args.decision, args.reviewer, args.note)
+            elif args.issuer_enrollment_command == "status":
+                report = enrollment.change_status(args.enrollment_id, args.action, args.actor, args.note)
+            else:
+                report = {"enrollments": enrollment.list_enrollments()}
             print(json.dumps(report, indent=2, ensure_ascii=False))
             return 0
         elif args.agent_command == "ledger":

@@ -51,16 +51,11 @@ class IssuerKeyManagerTests(unittest.TestCase):
         self.assertEqual([r["status"] for r in rows], ["ROTATED", "ACTIVE"])
         self.assertEqual(len(self.manager.active_keys()["institution-a"]), 32)
 
-    def test_manager_signs_and_verifies_without_exporting_key_material(self):
+    def test_issuer_key_alone_cannot_issue_execution_credential(self):
         self.manager.create("institution-a")
         digest = hashlib.sha256(b"exact-args").hexdigest()
-        credential = self.manager.issue_credential(
-            "institution-a", "publish", digest,
-            identity_authenticated=True, authority_verified=True,
-            evidence_verified=True)
-        result = self.manager.verify_and_consume(credential, "publish", digest)
-        self.assertEqual(result["status"], "AUTHORIZED_FOR_EXACT_ACTION")
-        self.assertNotIn("key", result)
+        with self.assertRaises(PermissionError):
+            self.manager.issue_credential("institution-a", "publish", digest)
 
     def test_revocation_deletes_secret_and_removes_trust(self):
         record = self.manager.create("institution-a")
