@@ -170,6 +170,9 @@ def main():
     lifecycle_sub.add_parser("assess"); lifecycle_sub.add_parser("list")
     lifecycle_agent = agent_sub.add_parser("lifecycle", help="Assess evidence, claim, origin, and knowledge lifecycle state")
     lifecycle_agent.add_argument("--stale-after-days", type=int, default=90)
+    source_intelligence = agent_sub.add_parser("source-intelligence", help="Screen registered evidence for explicit conflicts, review age, and supersession labels")
+    source_intelligence.add_argument("--stale-after-days", type=int, default=90)
+    source_intelligence.add_argument("--limit", type=int, default=100)
     origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
     origins_sub = origins_agent.add_subparsers(dest="origins_command", required=True)
     origins_sub.add_parser("assess", help="Assess source-origin declarations and exact duplicate content")
@@ -508,6 +511,11 @@ def main():
         elif args.agent_command == "lifecycle":
             from .agent.evidence_lifecycle import EvidenceLifecycleEngine
             result = EvidenceLifecycleEngine(registry).assess(args.stale_after_days)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
+        elif args.agent_command == "source-intelligence":
+            from .agent.evidence_conflict_currency import EvidenceConflictCurrencyEngine
+            result = EvidenceConflictCurrencyEngine(registry).assess(args.stale_after_days, args.limit)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 0
         elif args.agent_command == "origins":
