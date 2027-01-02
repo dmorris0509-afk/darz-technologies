@@ -175,6 +175,16 @@ def main():
     source_intelligence.add_argument("--limit", type=int, default=100)
     evidence_impact = agent_sub.add_parser("evidence-impact", help="Map exact evidence dependencies and flag governance impact for human review")
     evidence_impact.add_argument("--limit", type=int, default=500)
+    revalidation_agent = agent_sub.add_parser("evidence-revalidation", help="Open and review human evidence-dependency impact cases")
+    revalidation_sub = revalidation_agent.add_subparsers(dest="revalidation_command", required=True)
+    revalidation_open = revalidation_sub.add_parser("open", help="Open cases for exact dependencies affected by source lifecycle outcomes")
+    revalidation_open.add_argument("--limit", type=int, default=500)
+    revalidation_sub.add_parser("list", help="List impact cases and their latest human review")
+    revalidation_review = revalidation_sub.add_parser("review", help="Record a human disposition without modifying dependent records")
+    revalidation_review.add_argument("case_id")
+    revalidation_review.add_argument("decision", choices=["REVIEWED_NO_CHANGE", "REASSESSMENT_REQUIRED", "ESCALATED"])
+    revalidation_review.add_argument("--reviewer", required=True)
+    revalidation_review.add_argument("--note", required=True)
     origins_agent = agent_sub.add_parser("origins", help="Record and assess operator-declared evidence source origins")
     origins_sub = origins_agent.add_subparsers(dest="origins_command", required=True)
     origins_sub.add_parser("assess", help="Assess source-origin declarations and exact duplicate content")
@@ -525,6 +535,17 @@ def main():
             result = EvidenceImpactEngine(registry).assess(args.limit)
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 2 if result.get("status") == "HOLD" else 0
+        elif args.agent_command == "evidence-revalidation":
+            from .agent.evidence_revalidation import EvidenceRevalidationWorkflow
+            engine = EvidenceRevalidationWorkflow(registry)
+            if args.revalidation_command == "open":
+                result = engine.open_cases(args.limit)
+            elif args.revalidation_command == "list":
+                result = engine.list_cases()
+            else:
+                result = engine.review(args.case_id, args.decision, args.reviewer, args.note)
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 2 if isinstance(result, dict) and result.get("status") == "HOLD" else 0
         elif args.agent_command == "origins":
             from .agent.source_origin import SourceOriginEngine
             engine = SourceOriginEngine(registry)
