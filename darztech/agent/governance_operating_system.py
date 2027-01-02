@@ -9,6 +9,7 @@ from typing import Any
 from ..store import Registry, canonical, utc_now
 from .constitutional_governance import ConstitutionalGovernanceEngine
 from .governance_control import GovernanceControlPlane
+from .evidence_intelligence import EvidenceIntelligenceEngine
 
 _ID = re.compile(r"^[A-Z0-9][A-Z0-9_.-]{2,79}$")
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
@@ -17,7 +18,7 @@ _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 class GovernanceOperatingSystem:
     """Controlled evidence-backed drafting, independent human review, registration and assurance."""
 
-    VERSION = "4.1"
+    VERSION = "4.2"
 
     def __init__(self, registry: Registry):
         self.registry = registry
@@ -212,6 +213,86 @@ class GovernanceOperatingSystem:
         event = self.registry.append_event("GOVERNANCE_OS_DRAFT_REVIEWED", review_record)
         return review_record | {"event_hash": event["event_hash"],
             "registration_performed": decision == "APPROVE", "execution_authorized": False}
+
+    def assess_charter_foundation(self, title: str, principles: list[str],
+                                  source_digests: list[str], limit: int = 100) -> dict[str, Any]:
+        """Build a non-authoritative, passage-linked foundation assessment; never drafts or registers."""
+        if not isinstance(title, str) or not title.strip() or len(title) > 200:
+            raise ValueError("charter title is required (max 200 characters)")
+        if not isinstance(principles, list) or not 1 <= len(principles) <= 30:
+            raise ValueError("principles must contain 1-30 entries")
+        if any(not isinstance(x, str) or not x.strip() or len(x) > 300 for x in principles):
+            raise ValueError("each principle must be non-empty and at most 300 characters")
+        if not isinstance(source_digests, list) or not 1 <= len(source_digests) <= 50:
+            raise ValueError("source digests must contain 1-50 entries")
+        if len(set(source_digests)) != len(source_digests) or any(
+                not isinstance(x, str) or not _DIGEST.fullmatch(x) for x in source_digests):
+            raise ValueError("source digests must be unique lowercase SHA-256 values")
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        report = EvidenceIntelligenceEngine(self.registry).inspect(limit=limit)
+        source_by_digest = {x["digest"]: x for x in report["sources"]}
+        missing = [x for x in source_digests if x not in source_by_digest]
+        if missing:
+            raise ValueError("one or more source digests are not registered and inspectable")
+        selected = [source_by_digest[x] for x in source_digests]
+        passages = [p for p in report["passages"] if p["source_digest"] in set(source_digests)]
+        stop = {"the", "and", "for", "with", "from", "that", "this", "are", "was",
+                "were", "into", "before", "after", "must", "shall", "should", "will",
+                "can", "may", "not", "all", "any", "each", "their", "they", "them",
+                "our", "its", "through", "under", "over", "between", "within"}
+        def terms(value: str) -> set[str]:
+            return {x for x in re.findall(r"[a-z0-9]+", value.casefold())
+                    if len(x) > 2 and x not in stop}
+        mapped = []
+        gaps = []
+        for principle in principles:
+            wanted = terms(principle)
+            hits = []
+            for passage in passages:
+                found = wanted & terms(passage["text"])
+                if found:
+                    hits.append({"source_digest": passage["source_digest"],
+                        "line_start": passage["line_start"], "line_end": passage["line_end"],
+                        "passage_digest": passage["passage_digest"],
+                        "matched_terms": sorted(found), "match_method": "LEXICAL_OVERLAP_ONLY"})
+            mapped.append({"principle": principle, "supporting_passages": hits,
+                           "status": "PASSAGE_MATCH_FOUND" if hits else "NO_LEXICAL_PASSAGE_MATCH"})
+            if not hits:
+                gaps.append(principle)
+        source_warnings = []
+        for item in selected:
+            if item["classification"] in {"PUBLIC_DEMO", "PRIVATE_LOCAL"}:
+                source_warnings.append({"source_digest": item["digest"],
+                    "classification": item["classification"],
+                    "warning": "NON_INSTITUTIONAL_SOURCE_CLASSIFICATION_REQUIRES_HUMAN_JUSTIFICATION"})
+            if item["extraction_method"] not in {"EXTRACTED_UTF8_TEXT", "PARSED_JSON_UTF8"}:
+                source_warnings.append({"source_digest": item["digest"],
+                    "classification": item["classification"],
+                    "warning": "SOURCE_CONTENT_NOT_EXTRACTED"})
+        report_out = {"version": "4.2", "title": title.strip(),
+            "status": "FOUNDATION_GAPS" if gaps or source_warnings else "FOUNDATION_FOR_HUMAN_REVIEW",
+            "principle_count": len(principles), "mapped_principle_count": len(principles) - len(gaps),
+            "unmapped_principles": gaps, "principle_assessments": mapped,
+            "sources": [{"digest": x["digest"], "original_name": x["original_name"],
+                "media_type": x["media_type"], "classification": x["classification"],
+                "extraction_method": x["extraction_method"], "line_count": x["line_count"]}
+                for x in selected],
+            "source_warnings": source_warnings,
+            "limitations": ["Lexical overlap is not semantic support or proof.",
+                "A passage match does not establish authority, authenticity, currency, legal sufficiency, or truth.",
+                "Source classification warnings require human justification; no source is certified as authoritative.",
+                "This assessment does not create a charter draft, register a charter, or authorize execution."],
+            "draft_created": False, "registration_performed": False,
+            "execution_authorized": False}
+        report_out["report_digest"] = hashlib.sha256(canonical(report_out).encode()).hexdigest()
+        event = self.registry.append_event("GOVERNANCE_CHARTER_FOUNDATION_ASSESSED", {
+            "version": "4.2", "status": report_out["status"],
+            "source_digests": source_digests, "principle_count": len(principles),
+            "mapped_principle_count": report_out["mapped_principle_count"],
+            "unmapped_principle_count": len(gaps), "report_digest": report_out["report_digest"]})
+        report_out["event_hash"] = event["event_hash"]
+        return report_out
 
     def assess(self) -> dict[str, Any]:
         integrity = self.verify()

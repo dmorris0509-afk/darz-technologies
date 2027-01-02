@@ -96,6 +96,11 @@ def main():
     orev = operating_sub.add_parser("review", help="Independently approve or reject a charter or policy draft")
     orev.add_argument("draft_id"); orev.add_argument("decision", choices=["APPROVE", "REJECT"])
     orev.add_argument("--reviewer", required=True); orev.add_argument("--note", required=True)
+    foundation = operating_sub.add_parser("foundation", help="Assess passage-level evidence coverage for a proposed charter; does not draft or register")
+    foundation.add_argument("title")
+    foundation.add_argument("--principle", action="append", required=True)
+    foundation.add_argument("--source-digest", action="append", required=True)
+    foundation.add_argument("--limit", type=int, default=100)
     operating_sub.add_parser("list", help="List local operating-system drafts and review outcomes")
     operating_sub.add_parser("assess", help="Assess operating-system workflow completeness and integrity")
     governance_agent = agent_sub.add_parser("governance", help="Register institutional policies and record human decision receipts")
@@ -381,12 +386,15 @@ def main():
                     args.required_topic, args.source_digest, args.author, args.policy_text)
             elif args.operating_command == "review":
                 result = engine.review(args.draft_id, args.decision, args.reviewer, args.note)
+            elif args.operating_command == "foundation":
+                result = engine.assess_charter_foundation(args.title, args.principle,
+                    args.source_digest, args.limit)
             elif args.operating_command == "list":
                 result = engine.list_drafts()
             else:
                 result = engine.assess()
             print(json.dumps(result, indent=2, ensure_ascii=False))
-            return 2 if isinstance(result, dict) and result.get("status") == "HOLD" else 0
+            return 2 if isinstance(result, dict) and result.get("status") in {"HOLD", "FOUNDATION_GAPS"} else 0
         elif args.agent_command == "decision-trace":
             from .agent.decision_traceability import DecisionTraceabilityEngine
             result = DecisionTraceabilityEngine(registry).assess(args.receipt_id)

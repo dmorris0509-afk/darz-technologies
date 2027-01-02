@@ -124,6 +124,29 @@ class GovernanceOperatingSystemTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
 
+    def test_charter_foundation_maps_exact_passages_without_registering(self):
+        report = self.engine.assess_charter_foundation(
+            "Foundational Charter",
+            ["Human review", "Independent budget oversight"],
+            [self.digest])
+        self.assertEqual(report["status"], "FOUNDATION_GAPS")
+        self.assertEqual(report["mapped_principle_count"], 1)
+        self.assertEqual(report["unmapped_principles"], ["Independent budget oversight"])
+        self.assertTrue(report["principle_assessments"][0]["supporting_passages"])
+        self.assertEqual(report["principle_assessments"][0]["supporting_passages"][0]["match_method"],
+            "LEXICAL_OVERLAP_ONLY")
+        self.assertTrue(report["source_warnings"])
+        self.assertFalse(report["draft_created"])
+        self.assertFalse(report["registration_performed"])
+        self.assertEqual(self.engine.assess()["counts"]["charters"], 0)
+
+    def test_charter_foundation_requires_registered_unique_digests(self):
+        with self.assertRaises(ValueError):
+            self.engine.assess_charter_foundation("Charter", ["Human authority"], ["f" * 64])
+        with self.assertRaises(ValueError):
+            self.engine.assess_charter_foundation("Charter", ["Human authority"],
+                [self.digest, self.digest])
+
     def test_assessment_digest_is_deterministic_and_read_only(self):
         self.charter_draft()
         before = len(self.registry.events())
